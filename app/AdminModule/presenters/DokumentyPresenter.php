@@ -37,9 +37,10 @@ class DokumentyPresenter extends BasePresenter
 
   /** Vychodzia akcia
    * @param int $id Id polozky na zobrazenie */
-  public function actionDefault($id)
+  // OPRAVA 2026-11-23: typ parametra, find() vracia null (nie FALSE)
+  public function actionDefault(int $id)
   {
-    if (($this->dokument = $this->dokumenty->find($id)) === FALSE) {
+    if (($this->dokument = $this->dokumenty->find($id)) === null) {
       $this->error('Dokument s id=' . $id . ', ktorý hľadáte, sa žiaľ nenašiel!');
     }
     if (!is_file($this->dokument->main_file)) {
@@ -51,9 +52,10 @@ class DokumentyPresenter extends BasePresenter
 
   /** Akcia pre editaciu informacii o dokumente
    * @param int $id Id dokumentu na editaciu */
-  public function actionEdit($id)
+  // OPRAVA 2026-11-23: typ parametra, find() vracia null (nie FALSE)
+  public function actionEdit(int $id)
   {
-    if (($this->dokument = $this->dokumenty->find($id)) === FALSE) {
+    if (($this->dokument = $this->dokumenty->find($id)) === null) {
       return $this->error(sprintf("Pre zadané id som nenašiel prílohu! id=' %s'!", $id));
     }
     $this["dokumentEditForm"]->setDefaults($this->dokument);

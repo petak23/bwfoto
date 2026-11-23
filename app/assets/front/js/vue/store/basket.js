@@ -93,7 +93,10 @@ export const useBasketStore = defineStore('basket', () => {
 		{ id: 5, key: "Ukončenie", enabled: false},
 	]
 
-	const navigation = ref(nav_dafault)
+	// OPRAVA 2026-11-23: kópia predvolených hodnôt – predtým sa zmeny zapisovali priamo do nav_dafault
+	const navDefaultCopy = () => nav_dafault.map((n) => ({ ...n }))
+
+	const navigation = ref(navDefaultCopy())
 
 	const getNavFromSession = () => {
 		if (Session.has('basket-nav')) {
@@ -102,7 +105,7 @@ export const useBasketStore = defineStore('basket', () => {
 			view_part.value = pom.view_part
 		} else {
 			view_part.value = 1
-			navigation.value = nav_dafault
+			navigation.value = navDefaultCopy() // OPRAVA 2026-11-23: kópia namiesto zdieľaného objektu
 		}
 	}
 
@@ -121,8 +124,9 @@ export const useBasketStore = defineStore('basket', () => {
 		if (data.id != undefined && parseInt(data.id) > 0 && parseInt(data.id) <= navigation.value.length) { // ošetrenie hraníc
 			navigation.value[data.id - 1].enabled = data.enabled == true // ošetrenie, že to bude bool
 		}
-		saveNav()
+		// OPRAVA 2026-11-23: view_part sa nastaví PRED uložením (predtým sa do session uložila stará hodnota)
 		if (data.view_part != undefined) view_part.value = data.view_part
+		saveNav()
 	}
 
 

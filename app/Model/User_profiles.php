@@ -31,7 +31,7 @@ class User_profiles extends Table
 	 * @param int $id Id uzívatela */
 	private function logInDatetime(int $id)
 	{
-		$this->find($id)->update([self::COLUMN_LOG_IN_DATE_TIME => date("Y-m-d H:i:s", Time())]);
+		$this->find($id)?->update([self::COLUMN_LOG_IN_DATE_TIME => date("Y-m-d H:i:s", Time())]); // OPRAVA 2026-11-23: null-safe
 	}
 
 	/**
@@ -40,6 +40,7 @@ class User_profiles extends Table
 	private function logInCounter(int $id)
 	{
 		$user_profile = $this->find($id);
+		if ($user_profile === null) return; // OPRAVA 2026-11-23: null-safe
 		$log_in_counter = ($user_profile->{self::COLUMN_LOG_IN_COUNTER} + 1);
 		$user_profile->update([self::COLUMN_LOG_IN_COUNTER => $log_in_counter]);
 	}
@@ -62,59 +63,25 @@ class User_profiles extends Table
 		return ['max' => $this->findAll()->max('pocet_pr'), 'sum' => (int)$this->findAll()->sum('pocet_pr')];
 	}
 
-	/**
-	 * Funkcia na zostavenie pola emailov podla urovne registracie pre odoslanie info mailu. 
-	 * @param int $id_user_roles Minimalna uroven registracie
-	 * Vráti pole emailou s dvoma castami "komu" - retazec emilov oddelených ciarkami; "clen" - arra emailov
-	 */
-	public function emailUsersList(int $id_user_roles = 5): array
-	{
-		$cl = $this->findBy(['id_user_roles >=' . $id_user_roles, 'news' => 'A']);
-		$out = ["clen" => [], "komu" => ""];
-		$sum = count($cl);
-		$iter = 0;
-		foreach ($cl as $c) {
-			$iter++;
-			if ($c->users->email != '---') {
-				$out["komu"] .= $sum == $iter ? $c->users->email : $c->users->email . ', ';
-				$out["clen"][] = $c->users->email;
-			}
-		}
-		return $out;
-	}
-
-	/**
-	 * Funkcia na zostavenie ratazca emailov podla urovne registracie pre odoslanie info mailu. 
-	 * @param int $id_user_roles Minimalna uroven registracie
-	 * Vráti retazec emailov oddelených ciarkami
-	 */
-	public function emailUsersListStr(int $id_user_roles = 5): string
-	{
-		$cl = $this->findBy(['id_user_roles >=' . $id_user_roles, 'news' => 'A']);
-		$out = "";
-		$sum = count($cl);
-		$iter = 0;
-		foreach ($cl as $c) {
-			$iter++;
-			if ($c->users->email != '---') {
-				$out .= $sum == $iter ? $c->users->email : $c->users->email . ', ';
-			}
-		}
-		return $out;
-	}
+	// OPRAVA 2026-11-23: odstránené emailUsersList() a emailUsersListStr() – tabuľka user_profiles nemá id_user_roles
+	// a relácia 'users' neexistuje (nefunkčný, nepoužívaný kód; správna verzia je v DbTable\User_main).
 
 	/** Pre zmazanie aktivít uzivatela
 	 * @param int $clen_id_up
 	 * @throws Database\DriverException
 	 */
-	public function delUser(int $clen_id_up)
+	/**
+	 * OPRAVA 2026-11-23: parameter je teraz id UŽÍVATEĽA (user_main.id). Predtým sa posielalo id profilu,
+	 * ale používalo sa ako id_user_main -> mazali sa prihlásenia a menil autor verzií INÉHO užívateľa.
+	 * Metóda už nemaže profil – to robí volajúci (po zmazaní user_main kvôli FK). */
+	public function delUser(int $id_user_main)
 	{
 		try {
-			$this->connection->table('user_prihlasenie')->where(['id_user_main' => $clen_id_up])->delete();
+			$this->connection->table('user_prihlasenie')->where(['id_user_main' => $id_user_main])->delete();
+			$this->connection->table('user_in_categories')->where(['id_user_main' => $id_user_main])->delete();
 			//      $this->connection->table('dokumenty')->where(['id_user_main'=>$clen_id_up])->update(['id_user_main'=>1]);
 			//      $this->connection->table('oznam')->where(['id_user_main'=>$clen_id_up])->update(['id_user_main'=>1]);
-			$this->connection->table('verzie')->where(['id_user_main' => $clen_id_up])->update(['id_user_main' => 1]);
-			$this->zmaz($clen_id_up);
+			$this->connection->table('verzie')->where(['id_user_main' => $id_user_main])->update(['id_user_main' => 1]);
 		} catch (Database\DriverException $e) {
 			throw new Database\DriverException('DB error: ' . $e->getMessage());
 		}
@@ -136,6 +103,7 @@ class User_profiles extends Table
 	/** Pre vrátenie profilu užívateľa */
 	public function getProfile(int $id): array
 	{
-		return $this->find($id)->toArray();
+		// OPRAVA 2026-11-23: toArray() na null pri neexistujúcom profile
+		return $this->find($id)?->toArray() ?? [];
 	}
 }

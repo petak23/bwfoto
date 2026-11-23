@@ -123,7 +123,6 @@ export const useMainStore = defineStore('main', () => {
 				}
 			})
 			.catch((error) => {
-				console.log(error)
 			})
 	}
 

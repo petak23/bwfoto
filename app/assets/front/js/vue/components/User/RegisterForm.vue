@@ -52,7 +52,6 @@ const onSubmit = handleSubmit((values) => {
   MainService.postRegistration(values)
 	.then(response => {
 		if (response.data.status == 200) {
-			console.log(response.data.params);
 			storeF.showMessage(response.data.message, 'success', 'Registrácia bola úspešná', 60000)
 			router.push('/') // Presmerovanie...
 		} else {

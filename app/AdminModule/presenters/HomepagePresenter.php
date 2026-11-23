@@ -45,11 +45,14 @@ class HomepagePresenter extends BasePresenter {
 
     if ($id == 0) $this->redirect("Homepage:"); // Ak nie je id zadané
     
+    // OPRAVA 2026-11-23: id časti (záporné id) musí existovať – predtým find()->id_user_roles na null
+    $cast = $this->hlavne_menu_cast->find(abs($id));
+    if ($cast === null) $this->redirect("Homepage:");
     $user = $this->user;
     $this->template->avatar_path = $this->dir_to_menu;
     $this->template->id_menu = -1*$id;
     $this->template->view_add_link = $user->isAllowed('Admin:Menu', 'addpol') && 
                                     ($user->isInRole("admin") ? TRUE :	$this->add_uroven0) &&
-                                    $this->id_reg >= $this->hlavne_menu_cast->find(-1*$id)->id_user_roles;
+                                    $this->id_reg >= $cast->id_user_roles;
   }
 }

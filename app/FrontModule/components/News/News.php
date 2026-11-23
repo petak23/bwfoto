@@ -28,7 +28,7 @@ class NewsControl extends Nette\Application\UI\Control
    * @param DbTable\Lang $lang */
   public function __construct(DbTable\News $news, DbTable\Lang $lang)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->news = $news->findAll()->order("created DESC")->limit(5);
     $this->texty = new Language_support\LanguageMain($lang);
   }

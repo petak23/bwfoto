@@ -75,7 +75,7 @@ class AddPasswordLessFormFactory
 		if ($button->isSubmitted()->name == 'uloz') {
 			// Over, ci dany email uz existuje.
 			$ue = $this->user_main->findOneBy(['email' => $values->email]);
-			if ($ue != FALSE && $ue->email != null) {
+			if ($ue !== null && $ue->email != null) { // OPRAVA 2026-11-23: findOneBy() vracia null
 				$button->addError(sprintf('Zadaný e-mail %s už existuje! Zvolte prosím iný!', $values->email));
 			}
 		}
@@ -90,7 +90,9 @@ class AddPasswordLessFormFactory
 		$categori = $values->categori;
 		unset($values->categori);
 		try {
-			$user_main = $this->user_main->add($values->name, $values->email == "" ? null : $values->email, 'A654-*@+askjhdk--', 1, 1);
+			// OPRAVA 2026-11-23: pole formulára sa volá 'meno' (predtým $values->name = null -> TypeError);
+			// pevné heslo nahradené náhodným (užívateľ "bez hesla" sa aj tak neprihlasuje)
+			$user_main = $this->user_main->add($values->meno, $values->email == "" ? null : $values->email, \Nette\Utils\Random::generate(32), 1, 1);
 			$this->user_in_categories->saveMultiCategori($user_main->id, $categori);
 		} catch (Database\DriverException $e) {
 			$button->addError($e->getMessage());

@@ -110,7 +110,8 @@ export default {
 		return apiClient.get('verzie/delete/' + id)
 	},
 	getSendInfoMailVersion(id) {
-		return apiClient.get('verzie/sendinfomail/' + id)
+		// OPRAVA 2026-11-23: akcia v API sa volá actionSendInfoEmail (predtým 'sendinfomail' -> 404)
+		return apiClient.get('verzie/sendinfoemail/' + id)
 	},
 
 	// ---- slider ----

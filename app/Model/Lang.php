@@ -24,6 +24,7 @@ class Lang extends Table {
   }
 
   public function getLngId(string $sk = "sk"): int {
-    return $this->findOneBy(['skratka'=>$sk])->id;
+    // OPRAVA 2026-11-23: pri neexistujúcom jazyku bol prístup k null->id; vráti sa 1 (sk)
+    return $this->findOneBy(['skratka'=>$sk])?->id ?? 1;
   }
 }

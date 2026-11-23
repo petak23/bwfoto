@@ -1,7 +1,8 @@
 import axios from 'axios'
 
 //const baseUrl = document.getElementById('app').dataset.baseUrl + "/api/"
-const baseUrl = "http://localhost/bwfoto/api/"
+// OPRAVA 2026-11-23: base URL sa číta z data-base-url (predtým natvrdo "http://localhost/bwfoto/api/")
+const baseUrl = document.getElementById('app').dataset.baseUrl + "/api/"
 //const baseUrl = "https://api.bwfoto.sk/"
 
 //axios.defaults.withCredentials = true;
@@ -161,8 +162,9 @@ export default {
         postUpdateNews(id, data) {
 		return apiClient.post('homepage/updatenews/' + id, data)
 	},
+	// OPRAVA 2026-11-23: mazanie cez POST (predtým GET – zmena dát cez GET, CSRF)
 	getDeleteNews(id) {
-		return apiClient.get('homepage/deletenews/' + id)
+		return apiClient.post('homepage/deletenews/' + id)
 	},
 	// ---- products ----
 	getProductPropsCategories() {
@@ -177,37 +179,6 @@ export default {
 	postSaveNakup(data) {
 		return apiClient.post('products/nakup', data)
 	},
-
-
-	
-	// --- from vuemeteo...
-	getMySettings() {
-		return apiClient.get('homepage/myappsettings')
-	},
-	getDevices() {
-		return apiClient.get('devices')
-	},
-	getDevice(id_device) {
-		return apiClient.get('device/' + id_device)
-	},
-	getUnits() {
-		return apiClient.get('units'/*, { headers: {
-			Accept: 'application/json',
-			'Content-Type': 'application/json',
-      "Cache-Control": "no-cache",
-      //"Content-Type": "application/x-www-form-urlencoded",
-    }}*/)
-	},
-	/*getMyUserData() {
-		return apiClient.get('user')
-	},*/
-	/*getEvents(perPage, page) {
-		return apiClient.get('/events?_limit=' + perPage + '&_page=' + page)
-	},*/
-	/*postLogIn(event) {
-		return apiClient.post('/events', event)
-	},*/
-	postLogIn(data) {
-		return apiClient.post('/login', data)
-	}
+	// OPRAVA 2026-11-23: odstránené volania z iného projektu (devices, device, units, /login, /events)
+	// a duplicitné getMySettings() – tieto endpointy v API neexistujú.
 }

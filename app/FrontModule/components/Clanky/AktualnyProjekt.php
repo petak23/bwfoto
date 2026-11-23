@@ -29,7 +29,7 @@ class AktualnyProjektControl extends Nette\Application\UI\Control
 
   public function __construct(DbTable\Hlavne_menu_lang $hlavne_menu_lang, Language_support\LanguageMain $texts)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->hlavne_menu_lang = $hlavne_menu_lang;
     $this->texts = $texts;
   }

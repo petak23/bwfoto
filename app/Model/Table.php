@@ -140,7 +140,7 @@ abstract class Table
 	 * @param int $id_reg Min. uroven registracie */
 	public function delSpecNazov(string $spec_nazov, int $id_reg): void
 	{
-		$this->hladaj_spec($spec_nazov, $id_reg)->update(['spec_nazov' => '-']);
+		$this->hladaj_spec($spec_nazov, $id_reg)?->update(['spec_nazov' => '-']); // OPRAVA 2026-11-23: null-safe
 	}
 
 	/** 
@@ -174,8 +174,13 @@ abstract class Table
 	 * @param iterable (column => value) */
 	public function repair(mixed $id, iterable $data): ?ActiveRow
 	{
-		$this->find($id)->update($data); //Ak nieco opravil tak true inak(nema co opravit) false
-		return $this->find($id);
+		// OPRAVA 2026-11-23: pri neexistujúcom id vráti null (predtým fatal error update() na null)
+		$row = $this->find((int)$id);
+		if ($row === null) {
+			return null;
+		}
+		$row->update($data); //Ak nieco opravil tak true inak(nema co opravit) false
+		return $this->find((int)$id);
 	}
 
 	/**
@@ -197,7 +202,9 @@ abstract class Table
 	 * Return number of affected rows */
 	public function zmaz(mixed $id): int
 	{
-		return isset($id) ? $this->find($id)->delete() : 0;
+		// OPRAVA 2026-11-23: pri neexistujúcom id vráti 0 (predtým fatal error delete() na null)
+		$row = isset($id) ? $this->find((int)$id) : null;
+		return $row !== null ? $row->delete() : 0;
 	}
 
 	/** 

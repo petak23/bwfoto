@@ -18,15 +18,7 @@ namespace App\AdminModule\Presenters;
 
 class NakupPresenter extends BasePresenter
 {
-	/*protected function startup()
-	{
-		parent::startup();
-		$this->addAdminMenu([
-			'link'  => "Products:ViewProps",
-			'name'  => "Editácia vlastností",
-			'avatar' => null
-		]);
-	}*/
+	// OPRAVA 2026-11-23: odstránený zakomentovaný (skopírovaný) blok startup()
 
 	/** Vychodzia akcia */
 	public function renderDefault()

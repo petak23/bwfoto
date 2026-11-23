@@ -25,7 +25,6 @@ const imageDialogView = ref(false)
 const getAttachments = () => {
 	MainService.getVisibleAttachments(store.article.id_hlavne_menu)
 		.then(response => {
-			//console.log(response.data.length)
 			images.value = response.data.length > 0 ? response.data : null
 		})
 		.catch((error) => {
@@ -62,7 +61,6 @@ const modalchangebig = (new_id) => {
 }
 
 const swipe = (direction) => {
-	//console.log(direction)
 	if (direction == 'Left' || direction == 'Up') {
 		before()
 	} else if (direction == 'Right' || direction == 'Down') {

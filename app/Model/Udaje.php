@@ -63,7 +63,9 @@ class Udaje extends Table
   public function editKey(string $key, string $value, ?int $id_user_main = null): ?bool
   {
     //update - Ak bolo co opravit tak true inak(nema co opravit) false
-    $tmp = $this->getByName($key);
+    // OPRAVA 2026-11-23: hľadá sa záznam daného užívateľa (predtým getByName($key) bez $id_user_main ->
+    // nastavenie sa prepísalo globálne / prvému nájdenému užívateľovi namiesto vytvorenia vlastného záznamu)
+    $tmp = $this->getByName($key, $id_user_main);
     $update = [self::COLUMN_TEXT => $value];
     if ($tmp !== null) {
       return ($tmp->{self::COLUMN_TEXT} != $value) ? $tmp->update($update) : true;
@@ -132,7 +134,11 @@ class Udaje extends Table
    * @param int $ur_reg Minimalna uroven registracie */
   public function getDruh(string $kluc = "", int $ur_reg = 5): Nette\Database\Table\Selection
   {
-    return strlen($kluc) ? $this->findBy(['druh.presenter' => $kluc, self::COLUMN_ID_USER_ROLES . " <= " . $ur_reg]) : FALSE;
+    // OPRAVA 2026-11-23: pri prázdnom kľúči sa vracalo FALSE napriek návratovému typu Selection -> TypeError.
+    // Teraz sa vráti prázdny výber.
+    return strlen($kluc)
+      ? $this->findBy(['druh.presenter' => $kluc, self::COLUMN_ID_USER_ROLES . " <= " . $ur_reg])
+      : $this->findBy('1 = 0');
   }
 
   /**

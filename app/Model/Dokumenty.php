@@ -22,6 +22,24 @@ class Dokumenty extends Table
   /** @var string */
   protected $tableName = 'dokumenty';
 
+  /** OPRAVA 2026-11-23: povolené prípony nahrávaných príloh (predtým bez obmedzenia -> dalo sa nahrať napr. .php) */
+  public const ALLOWED_EXTENSIONS = [
+    'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg',
+    'pdf', 'txt', 'rtf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'csv',
+    'zip', 'rar', '7z',
+    'mp3', 'wav', 'ogg', 'm4a', 'mp4', 'webm', 'avi', 'mov',
+  ];
+
+  /** OPRAVA 2026-11-23: Test, či má súbor povolenú príponu */
+  public static function isAllowedFile(Nette\Http\FileUpload $file): bool
+  {
+    $ext = strtolower(pathinfo($file->getSanitizedName(), PATHINFO_EXTENSION));
+    return in_array($ext, self::ALLOWED_EXTENSIONS, true);
+  }
+
+  /** OPRAVA 2026-11-23: stĺpce, ktoré je možné meniť cez API (actionUpdate) */
+  public const EDITABLE_COLUMNS = ['name', 'description', 'zobraz_v_texte', 'type'];
+
   /** 
    * Vracia vsetky prilohy polozky
    * @param int $id id_hlavne_menu prislusnej polozky */
@@ -84,7 +102,11 @@ class Dokumenty extends Table
     $is_image = isset($data['is_image']) ? $data['is_image'] : false;
     unset($data['is_image']);
     $vysledok = $this->uloz($data, $id);
-    if ($vysledok !== FALSE && $is_image) { //Ak je to obrazok, tak prida znacku
+    // OPRAVA 2026-11-23: uloz() môže vrátiť aj int/bool – návratový typ je ?ActiveRow
+    if (!$vysledok instanceof Nette\Database\Table\ActiveRow) {
+      return null;
+    }
+    if ($is_image) { //Ak je to obrazok, tak prida znacku
       $vysledok = $this->repair($vysledok['id'], ['znacka' => '#I-' . $vysledok['id'] . '#']);
     }
     return $vysledok;
@@ -116,8 +138,9 @@ class Dokumenty extends Table
    * @param int $id Id dokumentu */
   public function getDocument(int $id): array
   {
-    $p = $this->find($id)->toArray();
-    return $p;
+    // OPRAVA 2026-11-23: toArray() na null pri neexistujúcom dokumente
+    $p = $this->find($id);
+    return $p !== null ? $p->toArray() : ['error' => 'Document not found'];
   }
 
 

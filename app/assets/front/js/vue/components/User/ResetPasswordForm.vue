@@ -49,10 +49,10 @@ const show_form = ref(false)
 
 const onSubmit = handleSubmit((values) => {
 	error_message.value = null
-  MainService.postResetPassword(values)
+	// OPRAVA 2026-11-23: API teraz overuje kľúč pri odoslaní – posielame aj id a new_password_key
+  MainService.postResetPassword({ ...values, id: props.id, new_password_key: props.new_password_key })
 	.then(response => {
 		if (response.data.status == 200) {
-			console.log(response.data.params);
 			storeF.showMessage(response.data.message, 'success', 'Reset hesla bol úspešný', 60000)
 			router.push('/login') // Presmerovanie...
 		} else {
@@ -62,7 +62,7 @@ const onSubmit = handleSubmit((values) => {
 	})
 	.catch(error => {
 		console.error(error)
-		error_message.value = response.data.message
+		error_message.value = { error: error.message } // OPRAVA 2026-11-23: v catch neexistuje premenná response
 	})
 })
 	
@@ -73,18 +73,17 @@ const submit_enabled = ref(true) // - dočasne inak false
 const test_user = () => {
 	MainService.getUserNpk(props.id, props.new_password_key)
 	.then(response => {
-		console.log(response.data);
 		
 		if (response.data.status == "200") {
 			show_form.value = true
 		} else {
 			show_form.value = false
-			error_message.value = "Overovacie kľúče nesúhlasia!"
+			error_message.value = { error: "Overovacie kľúče nesúhlasia!" } // OPRAVA 2026-11-23: šablóna zobrazuje error_message.error
 		}
 	})
 	.catch(error => {
 		console.error(error)
-		error_message.value = response.data.message
+		error_message.value = { error: error.message } // OPRAVA 2026-11-23: v catch neexistuje premenná response
 	})
 }
 

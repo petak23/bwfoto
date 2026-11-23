@@ -37,7 +37,7 @@ class OdkazNaClankyControl extends Nette\Application\UI\Control
    * @param Language_support\LanguageMain $texts */
   public function __construct(string $language, DbTable\Hlavne_menu_lang $hlavne_menu_lang, DbTable\Lang $lang, Language_support\LanguageMain $texts)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->hlavne_menu_lang = $hlavne_menu_lang;
     $this->lang = $lang;
     $this->texts = $texts;
@@ -58,7 +58,11 @@ class OdkazNaClankyControl extends Nette\Application\UI\Control
    * @see Nette\Application\Control#render() */
   public function render($p = [])
   {
-    $article = $this->hlavne_menu_lang->findOneBy(["id_lang" => $this->texts->getLanguage_id(), "id_hlavne_menu" => $p["id_hlavne_menu"]]);
+    $article = $this->hlavne_menu_lang->findOneBy(["id_lang" => $this->texts->getLanguage_id(), "id_hlavne_menu" => $p["id_hlavne_menu"] ?? 0]);
+    // OPRAVA 2026-11-23: ak odkazovaný článok neexistuje, nič sa nevykreslí (predtým null->hlavne_menu)
+    if ($article === null) {
+      return;
+    }
     $p_hlm = $article->hlavne_menu; //Pre skratenie zapisu
     $this->template->setFile(__DIR__ . "/OdkazNaClanky" . (isset($p["template"]) && strlen($p["template"]) ? "_" . $p["template"] : "_default") . ".latte");
     $this->template->article = $article;

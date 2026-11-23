@@ -36,6 +36,7 @@ class HomepagePresenter extends BasePresenter
 			$this->template->baseUrl . "/www/adminer/?server=" . $hl_m_db_info['host'] . "&db=" . $hl_m_db_info['dbname'] : null;
 
 		$admin = $this->user_main->findOneBy(['user_roles.role'=>'admin']);	
+		// OPRAVA 2026-11-23: ak neexistuje admin alebo verzia, nespadne to na null
 
 		$spravca = $this->user_main->findOneBy(['user_roles.role'=>'manager']);
 		$last_version = $this->verzie->posledna(true);
@@ -45,13 +46,13 @@ class HomepagePresenter extends BasePresenter
 				'basePath'			=> $this->template->basePath,
 				'adminLink'			=> $this->user->isAllowed('Admin:Homepage', 'default') ? $this->link(':Admin:Homepage:') : null,
 				'adminerLink'		=> $adminerLink,
-				'last_change'		=> $last_version['modified'],
+				'last_change'		=> $last_version['modified'] ?? null,
 				'last_version'	=> $last_version,
-				'user_admin' 		=> ['name' => $admin->name,
+				'user_admin' 		=> $admin !== null ? ['name' => $admin->name,
 														'email'=> $admin->email,
 														'email_u'	=> Strings::replace($admin->email, ['~@~' => '[@]', '~\.~' => '[dot]'])
-													],
-				'user_spravca'	=> $spravca != null && $admin->id != $spravca->id ? [
+													] : null,
+				'user_spravca'	=> $spravca != null && ($admin === null || $admin->id != $spravca->id) ? [
 														'name' => $spravca->name,
 														'email'=> $spravca->email,
 														'email_u'	=> Strings::replace($spravca->email, ['~@~' => '[@]', '~\.~' => '[dot]'])
@@ -81,15 +82,26 @@ class HomepagePresenter extends BasePresenter
 
 	public function actionUpdateNews(int $id) : void {
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
-
-		$this->news->uloz($values, $id);
+		// OPRAVA 2026-11-23: bezpečné načítanie JSON a ukladá sa len povolený stĺpec 'text' (predtým mass-assignment)
+		$values = $this->getJsonInput(); // @help 1.)
+		if (!isset($values['text'])) {
+			$this->sendJson(['status' => 400, 'message' => 'Missing text']);
+		}
+		$data = ['text' => (string)$values['text']];
+		if ($id == 0) {
+			$data['created'] = date("Y-m-d H:i:s");
+		} elseif ($this->news->find($id) === null) {
+			$this->sendJson(['status' => 404, 'message' => 'Not found']);
+		}
+		$this->news->uloz($data, $id);
 		$this->actionGetNews();
 	}
 
 	public function actionDeleteNews(int $id) : void {
-		if ($id > 0 && $this->user->isLoggedIn() && $this->user->isAllowed("Api:Homepage", "delete")) {
-			$del = $this->news->find($id)->delete();
+		// OPRAVA 2026-11-23: len POST, kontrola existencie záznamu, bezpečná ACL kontrola
+		if ($this->getHttpRequest()->isMethod('POST') && $id > 0 && $this->user->isLoggedIn()
+			&& $this->isAllowedSafe("Api:Homepage", "delete") && ($n = $this->news->find($id)) !== null) {
+			$n->delete();
 			$this->actionGetNews();
 		} else {
 			$this->sendJson(['status' => 500]);

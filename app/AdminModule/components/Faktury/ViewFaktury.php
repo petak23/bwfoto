@@ -21,7 +21,7 @@ class ViewFakturyControl extends Nette\Application\UI\Control
 
   public function __construct()
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
   }
 
   /**

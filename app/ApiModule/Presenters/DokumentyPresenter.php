@@ -79,9 +79,12 @@ class DokumentyPresenter extends BasePresenter
 		* - thumb
 		*/
 		$files = $this->getHttpRequest()->getFiles();
-		//dumpe($values, $files, is_array($files['files']));
 		$user = $this->getUser();
 		$hl_menu = $this->hlavne_menu->find($id);
+		// OPRAVA 2026-11-23: kontrola existencie článku a nahrávaných súborov (predtým null->id_user_roles)
+		if ($hl_menu === null || !isset($files['files'])) {
+			$this->sendJson(['status' => 500, 'data' => null, 'error' => 'Nothing to save...']);
+		}
 
 		$data_save = [
 			'id_hlavne_menu'     => $id,
@@ -122,6 +125,10 @@ class DokumentyPresenter extends BasePresenter
 
 	private function _saveDocument(FileUpload $file, int $id_doc, array $data_save): ?array
 	{
+		// OPRAVA 2026-11-23: povolené len súbory s príponou z whitelistu (DbTable\Dokumenty::ALLOWED_EXTENSIONS)
+		if ($file->error == 0 && !DbTable\Dokumenty::isAllowedFile($file)) {
+			return null;
+		}
 		if ($file->error == 0) { //Ak nahravam prilohu
 			$file_info = $this->_uploadPriloha($id_doc, $file);
 			$data_save = array_merge($data_save, [
@@ -152,10 +159,11 @@ class DokumentyPresenter extends BasePresenter
 		if ($id) { // Hladám, len ak mením
 			$pr = $this->documents->find($id);
 			if ($pr != null) { //Zmazanie starých súborov prílohy
-				if (is_file($pr->main_file)) {
+				// OPRAVA 2026-11-23: is_file() aj unlink() s rovnakou cestou (predtým relatívne vs. wwwDir)
+				if ($pr->main_file && is_file($this->wwwDir . "/" . $pr->main_file)) {
 					unlink($this->wwwDir . "/" . $pr->main_file);
 				}
-				if (is_file($pr->thumb_file)) {
+				if ($pr->thumb_file && is_file($this->wwwDir . "/" . $pr->thumb_file)) {
 					unlink($this->wwwDir . "/" . $pr->thumb_file);
 				}
 			}
@@ -206,8 +214,9 @@ class DokumentyPresenter extends BasePresenter
 	{
 		if ($id) { // Mazanie sa vykoná len ak je $id > 0
 			$pr = $this->documents->find($id); //Zmazanie starej prílohy
-			if ($pr !== FALSE) {
-				if (is_file($pr->thumb_file)) {
+			// OPRAVA 2026-11-23: find() vracia null, nie FALSE; rovnaká cesta pre is_file() a unlink()
+			if ($pr !== null) {
+				if ($pr->thumb_file && is_file($this->wwwDir . "/" . $pr->thumb_file)) {
 					unlink($this->wwwDir . "/" . $pr->thumb_file);
 				}
 			}
@@ -231,12 +240,14 @@ class DokumentyPresenter extends BasePresenter
 	private function _getFileName(FileUpload $file, String $dir, String $prefix = ""): array
 	{
 		$file_info = pathinfo($file->getSanitizedName());
+		$file_info['extension'] = $file_info['extension'] ?? '';
 		$additionalToken = 0;
 		//Najdi meno suboru
-		if (file_exists($dir . $prefix . $file_info['filename'] . $file_info['extension'])) {
+		// OPRAVA 2026-11-23: chýbala bodka pred príponou -> existujúci súbor sa nenašiel a nový ho prepísal
+		if (file_exists($dir . $prefix . $file_info['filename'] . "." . $file_info['extension'])) {
 			do {
 				$additionalToken++;
-			} while (file_exists($dir . $prefix . $file_info['filename'] . $additionalToken . $file_info['extension']));
+			} while (file_exists($dir . $prefix . $file_info['filename'] . $additionalToken . "." . $file_info['extension']));
 		}
 
 		return [
@@ -268,11 +279,10 @@ class DokumentyPresenter extends BasePresenter
 	{
 		if ($this->getUser()->isLoggedIn() && $this->getUser()->isAllowed($this->getName(), $this->action)) { //Preventývna kontrola
 			/* from POST: */
-			$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
-			//dumpe($values['to_del']);
+			$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
 			$o = true;
-			foreach ($values['to_del'] as $k => $v) {
-				if (!$this->documents->removeFile($v)) $o = false;
+			foreach ((array)($values['to_del'] ?? []) as $k => $v) {
+				if (!$this->documents->removeFile((int)$v)) $o = false;
 			}
 			$out = $o ? ['status' => 200, 'data' => 'OK'] : ['status' => 500, 'data' => null];
 		} else {
@@ -288,8 +298,11 @@ class DokumentyPresenter extends BasePresenter
 	public function actionUpdate(int $id): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
-
+		// OPRAVA 2026-11-23: bezpečné načítanie JSON, ukladajú sa len povolené stĺpce (predtým mass-assignment)
+		$values = array_intersect_key($this->getJsonInput(), array_flip(DbTable\Dokumenty::EDITABLE_COLUMNS)); // @help 1.)
+		if ($id <= 0 || !count($values) || $this->documents->find($id) === null) {
+			$this->sendJson(['status' => 404, 'data' => null]);
+		}
 		$this->documents->uloz($values, $id);
 		$this->sendJson(['status' => 200, 'data' => 'OK']);
 	}
@@ -299,9 +312,9 @@ class DokumentyPresenter extends BasePresenter
 	public function actionChangeperpage(): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
 
-		$out = $this->udaje->editKey('documents_per_page', $values['items_per_page'], $this->user->id);
+		$out = $this->udaje->editKey('documents_per_page', (string)($values['items_per_page'] ?? ''), $this->user->id);
 
 		$this->sendJson($out != null ? ['status' => 200, 'data' => 'OK'] : ['status' => 500, 'data' => 'ER']);
 	}
@@ -399,11 +412,12 @@ class DokumentyPresenter extends BasePresenter
 	 * @param int $id Id dokumentu */
 	public function actionFileDownload(int $id)
 	{
+		// OPRAVA 2026-11-23: $this->texts neexistuje -> $this->texty_presentera
 		if (($dokument = $this->documents->find($id)) === null) {
-			$this->error($this->texts->translate('dokument_not_found'));
+			$this->error($this->texty_presentera->translate('dokument_not_found'));
 		}
 		if (!is_file($dokument->main_file)) {
-			$this->error($this->texts->translate('dokument_not_found'));
+			$this->error($this->texty_presentera->translate('dokument_not_found'));
 		}
 		$dokument->update(['pocitadlo' => $dokument->pocitadlo + 1]);
 		try {
@@ -419,11 +433,12 @@ class DokumentyPresenter extends BasePresenter
 	 * @param int $id Id dokumentu */
 	public function actionFileView(int $id)
 	{
-		if (($dokument = $this->documents->find($id)) === FALSE) {
-			$this->error($this->texts->translate('dokument_not_found'));
+		// OPRAVA 2026-11-23: find() vracia null (nie FALSE); $this->texts -> $this->texty_presentera
+		if (($dokument = $this->documents->find($id)) === null) {
+			$this->error($this->texty_presentera->translate('dokument_not_found'));
 		}
 		if (!is_file($dokument->main_file)) {
-			$this->error($this->texts->translate('dokument_not_found'));
+			$this->error($this->texty_presentera->translate('dokument_not_found'));
 		}
 		$dokument->update(['pocitadlo' => $dokument->pocitadlo + 1]);
 		$httpR = $this->httpRequest->getUrl();

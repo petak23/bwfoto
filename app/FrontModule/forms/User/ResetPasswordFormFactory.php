@@ -40,12 +40,18 @@ class ResetPasswordFormFactory {
   
   /**
    * Prihlasovaci formular s*/
-  public function create(string $language): Form  {
+  /** @var int Id užívateľa overené v presenteri (OPRAVA 2026-11-23) */
+  private $id_user = 0;
+
+  /**
+   * OPRAVA 2026-11-23: id užívateľa sa odovzdáva z presentera (po overení kľúča),
+   * už sa neberie zo skrytého poľa formulára – to sa dalo v HTML zmeniť a resetovať heslo komukoľvek. */
+  public function create(string $language, int $id_user = 0): Form  {
+    $this->id_user = $id_user;
     $this->texts->setLanguage($language);
     $form = new Form();
 		$form->addProtection();
     $form->setTranslator($this->texts);
-    $form->addHidden('id');
     $form->addPassword('new_heslo', 'ResetPasswordForm_new_heslo')
          ->setAttribute('autofocus', 'autofocus')
 				 ->setRequired('ResetPasswordForm_new_heslo_sr');
@@ -63,10 +69,15 @@ class ResetPasswordFormFactory {
   public function userPasswordResetFormSubmitted(Form $form, $values) {
 
     //Vygeneruj kluc pre zmenu hesla
+    // OPRAVA 2026-11-23: použije sa overené id z presentera, nie hodnota z formulára
+    $u = $this->id_user > 0 ? $this->user_main->find($this->id_user) : null;
+    if ($u === null) {
+      $form->addError('reset_pass_err1');
+      return;
+    }
     $new_password = $this->passwords->hash($values->new_heslo);
     unset($values->new_heslo); //Len pre istotu
-    $this->user_main->find($values->id)
-                    ->update(['password'=>$new_password, 
+    $u->update(['password'=>$new_password,
                               'new_password_key'=>NULL, 
                               'new_password_requested'=>NULL
                               ]);

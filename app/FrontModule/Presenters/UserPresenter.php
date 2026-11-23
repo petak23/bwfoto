@@ -50,6 +50,9 @@ class UserPresenter extends BasePresenter
 	/** @var array Nastavenie zobrazovania volitelnych poloziek */
 	private $user_view_fields;
 
+	/** @var int Id užívateľa s overeným kľúčom pre reset hesla (OPRAVA 2026-11-23) */
+	private $reset_user_id = 0;
+
 	public function __construct($parameters, Passwords $passwords)
 	{
 		parent::__construct($parameters);
@@ -68,7 +71,8 @@ class UserPresenter extends BasePresenter
 
 	function renderDefault(): void
 	{
-		$this->template->reg_enabled = ($this->udaje->findOneBy(['nazov' => 'registracia_enabled'])->text == 1);
+		// OPRAVA 2026-11-23: getValByName() namiesto findOneBy()->text (fatal, ak záznam chýba)
+		$this->template->reg_enabled = ($this->udaje->getValByName('registracia_enabled') == 1);
 	}
 
 	/** 
@@ -78,7 +82,7 @@ class UserPresenter extends BasePresenter
 		$form = $this->signInForm->create($this->language);
 		$form['login']->onClick[] = function () {
 			$useri = $this->user->getIdentity();
-			$this->myMailer->sendAdminMail("Prihlásenie", "Prihlásenie užívateľa:" . $useri->name);
+			$this->sendAdminMailSafe("Prihlásenie", "Prihlásenie užívateľa:" . $useri->name); // OPRAVA 2026-11-23
 			$this->flashMessage($this->texty_presentera->translate('base_login_ok'), 'success');
 			$this->restoreRequest($this->backlink);
 			$this->redirect('Homepage:');
@@ -92,7 +96,8 @@ class UserPresenter extends BasePresenter
 	/** Akcia pre registráciu nového uzivatela */
 	public function actionRegistracia(): void
 	{
-		if ($this->udaje->findOneBy(['nazov' => 'registracia_enabled'])->text != 1) {
+		// OPRAVA 2026-11-23: getValByName() namiesto findOneBy()->text (fatal, ak záznam chýba)
+		if ($this->udaje->getValByName('registracia_enabled') != 1) {
 			$this->flashRedirect('Homepage:', 'registracia_not_enabled', 'danger');
 		}
 	}
@@ -103,10 +108,12 @@ class UserPresenter extends BasePresenter
 	 * @param string $new_password_key Kontrolny retazec pre aktivaciu */
 	public function actionActivateUser(int $id, string $new_password_key): void
 	{
-		$user_main_data = $this->user_main->find($id); // Najdi uzivatela
-		if ($new_password_key == $user_main_data->new_password_key) { //Aktivacne data su v poriadku
+		// OPRAVA 2026-11-23: bezpečné overenie kľúča (hash_equals, neprázdny, platnosť 7 dní, kontrola null);
+		// predtým '==' a "" == NULL bolo true, pri neexistujúcom id fatal error
+		$user_main_data = $this->user_main->verifyPasswordKey($id, $new_password_key, '7 days'); // Najdi uzivatela
+		if ($user_main_data !== null) { //Aktivacne data su v poriadku
 			$user_main_data->update(['id_user_roles' => 1, 'activated' => 1, 'new_password_key' => NULL]); // Aktivacia uzivatela
-			$this->myMailer->sendAdminMail("Aktivácia", "Aktivácia užívateľa:" . $user_main_data->name);
+			$this->sendAdminMailSafe("Aktivácia", "Aktivácia užívateľa:" . $user_main_data->name);
 			$this->user_profiles->uloz(['news' => 'A', 'news_key' => $this->passwords->hash($user_main_data->email . "news=>A")], $user_main_data->id_user_profiles);  // Zapnutie posielania noviniek pri aktivacii
 			$this->flashRedirect('User:', $this->texty_presentera->translate('activate_ok'), 'success');
 		} else { //Neuspesna aktivacia
@@ -121,16 +128,14 @@ class UserPresenter extends BasePresenter
 	 * @param string $new_password_key Kontrolny retazec pre reset hesla */
 	public function actionResetPassword(int $id, string $new_password_key): void
 	{
-		if (!isset($id) or !isset($new_password_key)) {
-			$this->flashRedirect('Homepage:', $this->texty_presentera->translate('reset_pass_err1'), 'danger');
+		// OPRAVA 2026-11-23: bezpečné overenie kľúča (hash_equals, neprázdny, platnosť 1 deň, kontrola null).
+		// Overené id sa uloží do $this->reset_user_id a odovzdá formuláru (už nie cez skryté pole).
+		$user_main_data = $this->user_main->verifyPasswordKey($id, $new_password_key);
+		if ($user_main_data !== null) {
+			$this->reset_user_id = $user_main_data->id;
+			$this->template->email = sprintf($this->texty_presentera->translate('reset_pass_email'), $user_main_data->email);
 		} else {
-			$user_main_data = $this->user_main->find($id);
-			if ($new_password_key == $user_main_data->new_password_key) {
-				$this->template->email = sprintf($this->texty_presentera->translate('reset_pass_email'), $user_main_data->email);
-				$this["resetPasswordForm"]->setDefaults(["id" => $id]); //Nastav vychodzie hodnoty
-			} else {
-				$this->flashRedirect('Homepage:', $this->texty_presentera->translate('reset_pass_err' . ($user_main_data->new_password_key == NULL ? '2' : '3')), 'danger');
-			}
+			$this->flashRedirect('Homepage:', $this->texty_presentera->translate('reset_pass_err2'), 'danger');
 		}
 	}
 
@@ -138,7 +143,7 @@ class UserPresenter extends BasePresenter
 	 * Formular pre registraciu uzivatela. */
 	protected function createComponentClenRegistraciaForm(): Form
 	{
-		$form = $this->registerForm->create($this->user_view_fields, $this->link('User:forgotPassword'), $this->language);
+		$form = $this->registerForm->create($this->user_view_fields, $this->link('User:forgottenPassword') /* OPRAVA 2026-11-23: akcia sa volá forgottenPassword */, $this->language);
 		$form['uloz']->onClick[] = [$this, 'userRegisterFormSubmitted'];
 		$form->getElementPrototype()->class = 'noajax';
 		return $this->_vzhladForm($form);
@@ -150,10 +155,11 @@ class UserPresenter extends BasePresenter
 	{
 		// Inicializacia
 		$new_password_key = Random::generate(25);
+		$uloz_user_main = FALSE; // OPRAVA 2026-11-23: premenná bola nedefinovaná, ak zlyhalo uloženie profilu
 		if (($uloz_user_profiles = $this->user_profiles->uloz(['pohl' => isset($values->pohl) ? $values->pohl : 'Z'])) !== FALSE) { //Ulozenie v poriadku
 			$uloz_user_main = $this->user_main->uloz([
 				'id_user_profiles' => $uloz_user_profiles['id'],
-				'meno'      => $values->name,
+				'name'      => $values->name, // OPRAVA 2026-11-23: stĺpec sa volá 'name' (predtým 'meno' -> SQL chyba)
 				'password'  => $this->passwords->hash($values->heslo),
 				'email'     => $values->email,
 				'activated' => 0,
@@ -174,9 +180,10 @@ class UserPresenter extends BasePresenter
 			try {
 				$this->myMailer->sendMail(1, $values->email, $this->texty_presentera->translate('register_aktivacia'), null, $params, __DIR__ . '/../templates/User/email_activate-html.latte');
 
-				$this->user_main->find($uloz_user_main['id'])->update(['new_password_key' => $new_password_key]);
+				// OPRAVA 2026-11-23: uloží sa aj čas požiadavky (kvôli platnosti kľúča)
+				$uloz_user_main->update(['new_password_key' => $new_password_key, 'new_password_requested' => date("Y-m-d H:i:s")]);
 				$this->flashMessage($this->texty_presentera->translate('register_email_ok'), 'success');
-				$this->myMailer->sendAdminMail("Registrácia", "Registrácia užívateľa:" . $uloz_user_main->name);
+				$this->sendAdminMailSafe("Registrácia", "Registrácia užívateľa:" . $uloz_user_main->name);
 			} catch (Email\SendException $e) {
 				$this->flashMessage($this->texty_presentera->translate('send_email_err') . $e->getMessage(), 'danger,n');
 			}
@@ -226,7 +233,7 @@ class UserPresenter extends BasePresenter
 					'new_password_requested' => date("Y-m-d H:i:s", Time())
 				]);
 				$this->flashMessage($this->texty_presentera->translate('forgot_pass_email_ok'), 'success');
-				$this->myMailer->sendAdminMail("Zabudnuté heslo", "Požiadavka na zabudnuté heslo užívateľa:" . $user_forg->name);
+				$this->sendAdminMailSafe("Zabudnuté heslo", "Požiadavka na zabudnuté heslo užívateľa:" . $user_forg->name);
 			} catch (Email\SendException $e) {
 				$this->flashMessage($this->texty_presentera->translate('send_email_err') . $e->getMessage(), 'danger,n');
 			}
@@ -240,7 +247,7 @@ class UserPresenter extends BasePresenter
 	 * Password reset form component factory. */
 	protected function createComponentResetPasswordForm(): Form
 	{
-		$form = $this->resetPasswordForm->create($this->language);
+		$form = $this->resetPasswordForm->create($this->language, $this->reset_user_id); // OPRAVA 2026-11-23: overené id
 		$form->onSuccess[] = function ($form) {
 			$this->flashRedirect('User:', $this->texty_presentera->translate('reset_pass_ok'), 'success');
 		};
@@ -251,13 +258,16 @@ class UserPresenter extends BasePresenter
 	 * Akcia pre vypnutie posialania noviniek
 	 * @param int $id_user_main
 	 * @param string $news_key */
-	public function actionNewsUnsubscribe($id_user_main, $news_key)
+	// OPRAVA 2026-11-23: typy parametrov, find() vracia null (nie FALSE), kľúč sa porovnáva cez hash_equals() a nesmie byť prázdny
+	public function actionNewsUnsubscribe(int $id_user_main, string $news_key)
 	{
 		$user_for_unsubscribe = $this->user_main->find($id_user_main);
-		if ($user_for_unsubscribe !== FALSE && $user_for_unsubscribe->user_profiles->news_key == $news_key) {
+		if ($user_for_unsubscribe !== null && $user_for_unsubscribe->user_profiles !== null && strlen($news_key)
+			&& $user_for_unsubscribe->user_profiles->news_key !== null
+			&& hash_equals((string)$user_for_unsubscribe->user_profiles->news_key, $news_key)) {
 			$user_for_unsubscribe->user_profiles->update(['news' => "N", 'news_key' => NULL]);
 			$this->flashMessage(sprintf($this->texty_presentera->translate('unsubscribe_news_ok'), $user_for_unsubscribe->email), 'success');
-			$this->myMailer->sendAdminMail("Zrušenie noviniek", "Odhlásenie z noviniek užívateľa:" . $user_for_unsubscribe->name);
+			$this->sendAdminMailSafe("Zrušenie noviniek", "Odhlásenie z noviniek užívateľa:" . $user_for_unsubscribe->name);
 		} else {
 			$this->flashMessage($this->texty_presentera->translate('unsubscribe_news_err'), 'danger');
 		}

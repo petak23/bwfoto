@@ -8,6 +8,7 @@ use Nette\Application\UI\Control;
 use Nette\Application\UI\Form;
 use Nette\Mail\Message;
 use Nette\Mail\SendmailMailer;
+use Exception; // OPRAVA 2026-11-23: bez importu catch (Exception) chytal neexistujúcu App\FrontModule\Components\User\Exception
 
 /**
  * Komponenta pre vytvorenie kontaktneho formulara a odoslanie e-mailu
@@ -39,7 +40,7 @@ class KontaktControl extends Control
   /** @param Language_support\LanguageMain $texts */
   public function __construct(Language_support\LanguageMain $texts)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->texts = $texts;
     $this->texts->setLanguage("sk");
   }

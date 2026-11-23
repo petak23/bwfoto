@@ -81,7 +81,7 @@ class Slider extends Table
       foreach ($items as $k => $v) {
         if ((int)$v > 0) { // Id polozky musi by cislo
           $p = $this->repair((int)$v, ['poradie' => ((int)$k + 1)]);
-          if ($p->id > 0) {
+          if ($p !== null && $p->id > 0) { // OPRAVA 2026-11-23: repair() vracia null pre neexistujúce id
             $_tmp_c++;
           }
         }
@@ -97,7 +97,8 @@ class Slider extends Table
   public function remove(int $id): int
   {
     $temp_del = $this->find($id);
-    if (is_file($this->dir_to_slider . $temp_del->subor)) {
+    if ($temp_del === null) return 0; // OPRAVA 2026-11-23: null-safe
+    if ($temp_del->subor && is_file($this->www_dir . '/' . $this->dir_to_slider . $temp_del->subor)) { // OPRAVA 2026-11-23: rovnaká cesta ako unlink()
       unlink($this->www_dir . '/' . $this->dir_to_slider . $temp_del->subor);
     }
     return $temp_del->delete();

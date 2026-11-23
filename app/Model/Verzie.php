@@ -29,7 +29,7 @@ class Verzie extends Table {
 				$o[] = [
 					'cislo'=> $v->cislo,
 					'id'  => $v->id,
-					'user'=> $v->user_main->name,
+					'user'=> $v->user_main?->name, // OPRAVA 2026-11-23: null-safe
 					'modified'=> $v->modified->format('d.m.Y'),
 					'subory'=> $v->subory,
 					'text'  => $v->text,
@@ -44,11 +44,12 @@ class Verzie extends Table {
 	/** Vrati najnovsiu verziu */
 	public function posledna(bool $return_as_array = false): Database\Table\ActiveRow|array|null {
 		$out = $this->vsetky()->limit(1)->fetch();
-		if ($return_as_array) {
+		// OPRAVA 2026-11-23: pri prázdnej tabuľke verzie bol prístup k null->id
+		if ($return_as_array && $out !== null) {
 			$out = [
 				'id'=> $out->id,
 				'cislo'=> $out->cislo,
-				'user'=> $out->user_main->name,
+				'user'=> $out->user_main?->name,
 				'modified'=> $out->modified->format('d.m.Y'),
 				'subory'=> $out->subory,
 				'text'  => $out->text,

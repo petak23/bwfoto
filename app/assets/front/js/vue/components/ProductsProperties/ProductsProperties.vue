@@ -53,10 +53,8 @@ const handleOk = () => {
 		price: form_price.value,
 		final_price: form_props.value.final_price,
 	}
-	console.log(to_save)
 	MainService.postSaveProductProps(to_save)
 		.then(response => {
-			console.log(response.data);
 			emit('product_update_props', [/*{id_product: response.data.id}*/])
 		})
 }
@@ -118,7 +116,6 @@ const getCategories = () => {
 					'value': value[0].id_property_categories,
 					'text': value[0].category
 				})
-				//console.log(`${key}: ${value}`);
 			}
 			form_values.value = []
 		})

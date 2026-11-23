@@ -81,7 +81,8 @@ class EditMenuFormFactory
     $form->addText('poradie', 'Poradie položky v časti:', 3, 3)
       ->addRule(Form::RANGE, 'Poradie musí byť v rozsahu od %d do %d!', [1, 9999])
       ->setRequired('Poradie musí byť zadané!');
-    if ($name == "menu") {
+    // OPRAVA 2026-11-23: v Admin module je meno_presentera 'Menu' (veľké M) -> pole sa nikdy nezobrazilo
+    if (strtolower($name) == "menu") {
       $form->addText('absolutna', 'Absolútna adresa:', 90, 50);
     }
     // Cast textov ----------------- 

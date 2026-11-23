@@ -59,7 +59,7 @@ class ZobrazClanokAControl extends Control
       foreach ($rozloz as $k => $cast) {
         if (substr($cast, 0, 2) == "I-") {
           $obr = $serv->dokumenty->find((int)substr($cast, 2));
-          if ($obr !== FALSE) {
+          if ($obr !== null) { // OPRAVA 2026-11-23: find() vracia null, nie FALSE
             $cast = Html::el('img class="jslghtbx-thmb img-rounded noajax"')->src($cesta . $obr->thumb_file)
               ->alt($obr->name)->addAttributes(['data-jslghtbx' => $cesta . $obr->main_file, 'data-ajax' => 'false', 'data-jslghtbx-group' => "mygroup1"]);
           }

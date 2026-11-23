@@ -60,9 +60,7 @@ const testEmail = async () => {
 	if (store.user == null) { // Testovanie má zmysel len pre neprihláseného
 		await MainService.testUserEmail(storeB.basketAddress.email)
 			.then(response => {
-				//console.log(response.data); 
 				test_email.value = response.data.status == 200 ? 2 : (fieldsValid.value.email ? 1 : 0)
-				//console.log('testEmail: ' + test_email.value)
 			})
 			.catch((error) => {
 				test_email.value = 0
@@ -194,7 +192,6 @@ const getFromSession = () => {
 const saveIncomingData = (data) => { 
 	fieldsValid.value.isAddressFormValid = data.formValid
 	storeB.basketAddress = {...storeB.basketAddress, ...data.values}
-	//console.log('saveIncomingData', data)
 }
 
 onMounted(() => {
@@ -217,7 +214,6 @@ onMounted(() => {
 			.catch((error) => {
 				console.error(error);
 			})
-		//console.log('created: ' + test_email.value);
 	}
 })
 

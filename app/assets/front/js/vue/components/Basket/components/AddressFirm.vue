@@ -12,7 +12,6 @@ const isFormValid = ref(false)
 const emit = defineEmits(['formFirmValid'])
 
 watch(() => storeB.basketAddress.firm, () => {
-	//console.log(isFormValid)
 	
 	emit('formFirmValid', isFormValid.value)
 })
@@ -20,7 +19,6 @@ watch(() => storeB.basketAddress.firm, () => {
 const saveIncomingData = (data) => { 
 	isFormValid.value = data.formValid
 	storeB.basketAddress.firm = {...storeB.basketAddress.firm, ...data.values}
-	//console.log(data)
 	
 	emit('formFirmValid', isFormValid.value)
 }

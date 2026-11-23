@@ -66,8 +66,12 @@ class UdajePresenter extends BasePresenter
 	 * @param int $id */
 	public function actionEdit(int $id = 0)
 	{
-		if (($this->editFormDefaults = $this->udaje->find($id)->toArray()) === null) {
+		// OPRAVA 2026-11-23: toArray() sa volalo pred kontrolou na null -> fatal namiesto notFound
+		$u = $this->udaje->find($id);
+		if ($u === null) {
 			$this->setView('notFound');
+		} else {
+			$this->editFormDefaults = $u->toArray();
 		}
 	}
 
@@ -76,13 +80,20 @@ class UdajePresenter extends BasePresenter
 		//Vyber len nastavenia na ktore je opravnanie a nemaju vlastne nastavenie inde
 		$this->template->udaje_w = $this->udaje->findBy($this->separate ? ['id_user_roles <=' . $this->id_reg] : ['id_user_roles <=' . $this->id_reg, 'separate_settings' => 0]);
 		$this->template->separate = $this->separate;
+		// OPRAVA 2026-11-23: ošetrenie komentára bez '[...]' a položiek bez '=' (predtým Undefined array key 1)
 		$this->template->addFilter('uprav_radio', function ($com) {
-			$tb = strpos($com, '[');
-			$po = explode(';', substr($com, $tb + 1, strpos($com, ']') - $tb - 1));
+			$tb = strpos((string)$com, '[');
+			$te = strpos((string)$com, ']');
+			if ($tb === false || $te === false || $te < $tb) {
+				return [];
+			}
+			$po = explode(';', substr($com, $tb + 1, $te - $tb - 1));
 			$out = [];
 			foreach ($po as $key => $v) {
-				$tt = explode('=', $v);
-				$out[(int)$tt[0]] = $tt[1];
+				$tt = explode('=', $v, 2);
+				if (count($tt) == 2) {
+					$out[(int)$tt[0]] = $tt[1];
+				}
 			}
 			return $out;
 		});
@@ -125,9 +136,11 @@ class UdajePresenter extends BasePresenter
 	/** 
 	 * Funkcia pre spracovanie signálu vymazavania
 	 * @param int $id - id polozky v hlavnom menu */
-	function confirmedDelete($id)
+	// OPRAVA 2026-11-23: ConfirmationDialog volá handler s jedným poľom parametrov (predtým sa pole posielalo do zmaz())
+	function confirmedDelete(array $params)
 	{
-		$this->_ifMessage($this->udaje->zmaz($id) == 1, 'Údaj bol úspešne vymazaný!', 'Došlo k chybe a údaj nebol vymazaný!');
+		$id = (int)($params['id'] ?? 0);
+		$this->_ifMessage($id > 0 && $this->udaje->find($id) !== null && $this->udaje->zmaz($id) == 1, 'Údaj bol úspešne vymazaný!', 'Došlo k chybe a údaj nebol vymazaný!');
 		if (!$this->isAjax()) {
 			$this->redirect('Udaje:');
 		}
@@ -137,7 +150,7 @@ class UdajePresenter extends BasePresenter
 	 * Zostavenie otázky pre ConfDialog s parametrom */
 	public function questionDelete(ConfirmationDialog $dialog, array $params): string
 	{
-		$dialog->getQuestionPrototype();
+		// OPRAVA 2026-11-23: odstránené zbytočné $dialog->getQuestionPrototype()
 		return sprintf("Naozaj chceš zmazať údaj: %s?", isset($params['nazov']) ? "'" . $params['nazov'] . "'" : "");
 	}
 

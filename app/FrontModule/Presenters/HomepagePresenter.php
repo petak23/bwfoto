@@ -36,10 +36,11 @@ class HomepagePresenter extends BasePresenter
 		//Ak je presmerovanie povolene v configu
 		if ($this->nastavenie['homepage_redirect']) {
 			$pom = explode(" ", $this->nastavenie['homepage_redirect']);
+			// OPRAVA 2026-11-23: Nette 3 nemá redirect(code, ...) -> redirectPermanent()
 			if (count($pom) > 1) {
-				$this->redirect(301, $pom[0], $pom[1]);
+				$this->redirectPermanent($pom[0], $pom[1]);
 			} else {
-				$this->redirect(301, $pom[0]);
+				$this->redirectPermanent($pom[0]);
 			}
 		}
 	}

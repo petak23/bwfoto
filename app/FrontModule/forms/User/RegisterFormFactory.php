@@ -91,24 +91,6 @@ class RegisterFormFactory
 		}
 	}
 
-	/** 
-	 *Ulozenie po registracii */
-	public function registerFormSubmitted(Form $form, $values)
-	{
-		//try {
-		//$new_password_key = Random::generate(25);
-		if (($uloz_user_profiles = $this->user_profiles->uloz(['pohl' => isset($values->pohl) ? $values->pohl : 'Z'])) !== FALSE) { //Ulozenie v poriadku
-			$this->user_main->uloz([
-				'id_user_profiles' => $uloz_user_profiles['id'],
-				'meno'      => $values->name,
-				'password'  => $this->passwords->hash($values->heslo),
-				'email'     => $values->email,
-				'activated' => 0,
-				'created'   => date("Y-m-d H:i:s", Time()),
-			]);
-		}
-		//} catch (Security\AuthenticationException $e) {
-		//$form->addError($this->texts->translate("SignInForm_error_".$e->getCode()));
-		//}
-	}
+	// OPRAVA 2026-11-23: odstránená nepoužívaná metóda registerFormSubmitted() (ukladala neexistujúci stĺpec 'meno');
+	// registrácia sa spracúva v Front UserPresenter::userRegisterFormSubmitted()
 }

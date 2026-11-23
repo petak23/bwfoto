@@ -26,7 +26,8 @@ class Clanok_komponenty extends Table
     $out = [];
     foreach ($komponenty as $k => $v) { //kontrola jedinecnych komponent. Ak uz su priradene tak sa vypustia
       if ($v["jedinecna"]) {
-        if ($this->findOneBy(["id_hlavne_menu" => $id_hlavne_menu, "spec_nazov" => $k]) === FALSE) {
+        // OPRAVA 2026-11-23: findOneBy() vracia null (nie FALSE) -> jedinečné komponenty sa nikdy neponúkli
+        if ($this->findOneBy(["id_hlavne_menu" => $id_hlavne_menu, "spec_nazov" => $k]) === null) {
           $out[$k] = $v;
         }
       } else {
@@ -44,13 +45,20 @@ class Clanok_komponenty extends Table
     $out = [];
     $pom = $this->getTable()->where("id_hlavne_menu", $id_hlavne_menu);
     foreach ($pom as $value) {
+      // OPRAVA 2026-11-23: komponent z DB, ktorý nie je v komponenty.neon, sa preskočí
+      // (predtým Undefined array key a array_keys(null) -> TypeError)
+      if (!isset($komponenty[$value->spec_nazov])) {
+        continue;
+      }
       $tmp_komp = [];
       $tmp_komp['nazov'] = $value->spec_nazov;
-      $tmp_komp['jedinecna'] = $komponenty[$value->spec_nazov]['jedinecna'];
+      $tmp_komp['jedinecna'] = $komponenty[$value->spec_nazov]['jedinecna'] ?? false;
       if (isset($value->parametre)) {
-        $tnk = array_keys($komponenty[$value->spec_nazov]['parametre']);
+        $tnk = array_keys(is_array($komponenty[$value->spec_nazov]['parametre'] ?? null) ? $komponenty[$value->spec_nazov]['parametre'] : []);
         $ttk = explode(",", $value->parametre);
-        $tmp_komp['parametre'] = array_combine($tnk, $ttk);
+        // OPRAVA 2026-11-23: array_combine() pri rozdielnom počte prvkov vyhodí ValueError -> zarovnanie dĺžok
+        $ttk = array_pad(array_slice($ttk, 0, count($tnk)), count($tnk), null);
+        $tmp_komp['parametre'] = count($tnk) ? array_combine($tnk, $ttk) : [];
       }
       if (isset($komponenty[$value->spec_nazov]['route'])) {
         $tmp_komp['route'] = $komponenty[$value->spec_nazov]['route'];

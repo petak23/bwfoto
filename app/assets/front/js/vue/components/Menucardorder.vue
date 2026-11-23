@@ -44,7 +44,6 @@ const moveArticle = (ai) => {
 	MainService.postSaveOrderSubmenu(props.id_hlavne_menu, { items: out })
 		.then((response) => {
 			if (response.data.result == 'OK') {
-				console.log("OK")
 			}
 		})
 		.catch((error) => {
@@ -53,12 +52,10 @@ const moveArticle = (ai) => {
 }
 
 watch(() => store.main_menu_active, (newMainMenuActive) => {
-	//console.log("MCO - watch", newMainMenuActive)
 	store.getSubmenu(newMainMenuActive)
 })
 
 onMounted(() => {
-	//console.log("MCO - mounted", props.id_hlavne_menu);
 	store.getSubmenu(props.id_hlavne_menu)
 })
 </script>

@@ -107,7 +107,7 @@ class EditSliderFormFactory
     if ($this->slider_i['odkaz']) {
       $values->id_hlavne_menu = (int)$values->id_hlavne_menu > 0 ? (int)$values->id_hlavne_menu : NULL;
       if ($values->id_hlavne_menu !== NULL) { //Kontrola exzistencie id_hlavne_menu
-        if ($this->hlavne_menu->find($values->id_hlavne_menu) == FALSE) {
+        if ($this->hlavne_menu->find($values->id_hlavne_menu) === null) { // OPRAVA 2026-11-23: find() vracia null
           $button->addError('Zadali ste nesprávne číslo článku. Skúste znovu!');
           return;
         }
@@ -124,12 +124,13 @@ class EditSliderFormFactory
           $image->resize($this->slider_i['x'], $this->slider_i['y'], Image::SHRINK_ONLY | Image::EXACT);
         }
         $image->save($image_name, 80);
-        if ($data !== null && is_file($this->slider_i['dir'] . $data['subor'])) { // Ak súbor existuje tak zmaž
+        // OPRAVA 2026-11-23: is_file() aj unlink() s rovnakou (absolútnou) cestou
+        if ($data !== null && $data['subor'] && is_file($slider_dir . $data['subor'])) { // Ak súbor existuje tak zmaž
           unlink($slider_dir . $data['subor']);
         }
         $values->subor = $finalFileName;
       } else {
-        $button->addError('Zadali ste nesprávne číslo článku. Skúste znovu!');
+        $button->addError('Nahraný súbor nie je obrázok (JPEG, PNG alebo GIF)!'); // OPRAVA 2026-11-23: predtým chybná hláška o čísle článku
         unset($values->subor);
         return;
       }

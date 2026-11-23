@@ -110,10 +110,11 @@ class RouterFactory
 			->addRoute('resetpassword[/<id>/<new_password_key>]', 'User:resetpassword')
 			->addRoute('user[/<action>]', 'User:default')
 			->addRoute('userlog[/<action>]/<id>', 'UserLog:default')
-			->addRoute('oznam[/<action>]', 'Oznam:default')
+			// OPRAVA 2026-11-23: odstránená route 'oznam[/<action>]' -> Front:Oznam (presenter neexistuje)
 			->addRoute('error[/<action>]', 'Error:default')
 			->addRoute('setlang[/<language>]', 'Homepage:setLang')
-			->addRoute('<presenter>/<action>[/cokolvek]', 'Homepage:default')
+			// OPRAVA 2026-11-23: 'cokolvek' bol literál, nie parameter -> '[/<cokolvek>]'
+			->addRoute('<presenter>/<action>[/<cokolvek>]', 'Homepage:default')
 			->addRoute('[<presenter>][/<action>][/<spec_nazov><? \.html?|\.php|>]', 'Homepage:default', Route::ONE_WAY);
 
 		return $router;

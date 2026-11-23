@@ -93,16 +93,16 @@ class ProductsPresenter extends BasePresenter
 		$files = $this->getHttpRequest()->getFiles();
 
 		// Ak niet čo ukladať...
-		if (!(isset($files['files']) && is_array($files['files']) && count($files['files']))) {
+		$hl_menu = $this->hlavne_menu->find($id);
+		// OPRAVA 2026-11-23: odstránený nedosiahnuteľný 'exit;' za sendJson(); kontrola existencie článku
+		if (!(isset($files['files']) && is_array($files['files']) && count($files['files'])) || $hl_menu === null) {
 			$this->sendJson([
 				'status'  => 500,
 				'data'    => null,
 				'error'   => 'Nothing to save...',
 			]);
-			exit;
 		}
 		$user = $this->getUser();
-		$hl_menu = $this->hlavne_menu->find($id);
 		$this->products_settings = $this->udaje->findBy(['id_druh' => 8])->fetchPairs('nazov', 'text');
 
 		$data_save = [
@@ -142,7 +142,8 @@ class ProductsPresenter extends BasePresenter
 
 	private function _saveProduct(FileUpload $file, array $data_save): ?array
 	{
-		$result = ($file->error == 0) ? $this->products->saveUpload(
+		// OPRAVA 2026-11-23: produkt musí byť obrázok (predtým Image::fromFile() vyhodil výnimku a súbor ostal na disku)
+		$result = ($file->error == 0 && $file->isImage()) ? $this->products->saveUpload(
 			$file,
 			[
 				'products_settings' => $this->products_settings,
@@ -179,10 +180,10 @@ class ProductsPresenter extends BasePresenter
 	{
 		if ($this->getUser()->isLoggedIn() && $this->getUser()->isAllowed($this->getName(), $this->action)) { //Preventývna kontrola
 			/* from POST: */
-			$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
+			$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
 			$o = true;
-			foreach ($values['to_del'] as $k => $v) {
-				if (!$this->products->removeFile($v)) $o = false;
+			foreach ((array)($values['to_del'] ?? []) as $k => $v) {
+				if (!$this->products->removeFile((int)$v)) $o = false;
 			}
 			$out = $o ? ['status' => 200, 'data' => 'OK'] : ['status' => 500, 'data' => null];
 		} else {
@@ -198,8 +199,11 @@ class ProductsPresenter extends BasePresenter
 	public function actionUpdate(int $id): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
-
+		// OPRAVA 2026-11-23: bezpečné načítanie JSON, ukladajú sa len povolené stĺpce (predtým mass-assignment)
+		$values = array_intersect_key($this->getJsonInput(), array_flip(DbTable\Products::EDITABLE_COLUMNS)); // @help 1.)
+		if ($id <= 0 || !count($values) || $this->products->find($id) === null) {
+			$this->sendJson(['status' => 404, 'data' => null]);
+		}
 		$this->products->saveProduct($values, $id);
 		$this->sendJson(['status' => 200, 'data' => 'OK']);
 	}
@@ -209,9 +213,9 @@ class ProductsPresenter extends BasePresenter
 	public function actionChangeperpage(): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
 
-		$out = $this->udaje->editKey('products_per_page', $values['items_per_page'], $this->user->id);
+		$out = $this->udaje->editKey('products_per_page', (string)($values['items_per_page'] ?? ''), $this->user->id);
 
 		$this->sendJson($out != null ? ['status' => 200, 'data' => 'OK'] : ['status' => 500, 'data' => 'ER']);
 	}
@@ -232,12 +236,17 @@ class ProductsPresenter extends BasePresenter
 	public function actionSaveProductProps(): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		// OPRAVA 2026-11-23: kontrola existencie produktu (predtým repair() vrátil null -> null->price)
+		if (!isset($values['id_products']) || $this->products->find((int)$values['id_products']) === null) {
+			$this->sendJson(['status' => 404, 'data' => null]);
+		}
+		$values['price'] = (float)($values['price'] ?? 0);
 
 		$out = $this->products_property->saveProductProps($values);
-		$_price = $this->products->repair($values['id_products'], ['price' => $values['price']]);
+		$_price = $this->products->repair((int)$values['id_products'], ['price' => $values['price']]);
 
-		$this->sendJson(array_merge($out, ['price' => $_price->price]));
+		$this->sendJson(array_merge($out, ['price' => $_price?->price]));
 	}
 
 	/* ----------------------------- Nákupy ------------------------------- */
@@ -254,20 +263,54 @@ class ProductsPresenter extends BasePresenter
 	/** @var Email\EmailControl @inject */
 	public $emailControl;
 
+	/**
+	 * OPRAVA 2026-11-23: Ceny dopravy a platby musia byť na serveri (predtým sa preberala celková cena od klienta).
+	 * Musia zodpovedať možnostiam v app/assets/front/js/vue/components/Basket/BasketShipping.vue */
+	private const SHIPPING_PRICES = [1 => 5.0, 2 => 3.5, 3 => 0.0];
+	private const PAYMENT_PRICES = [1 => 0.0, 2 => 2.0];
+
 	public function actionNakup(): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
-		//dumpe($values);
+		$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		$adress = is_array($values['adress'] ?? null) ? $values['adress'] : [];
+		if (!isset($adress['email'], $adress['name']) || !\Nette\Utils\Validators::isEmail((string)$adress['email'])
+			|| !is_array($values['product'] ?? null) || !count($values['product'])) {
+			$this->sendJson(['status' => 400, 'message' => 'Chýbajúce alebo neplatné údaje objednávky.']);
+		}
 
+		// OPRAVA 2026-11-23: cena sa prepočíta na serveri z DB (produkty + vlastnosti + doprava + platba).
+		// Predtým sa ukladala 'final_price' poslaná klientom -> dalo sa objednať za ľubovoľnú cenu.
+		$final_price = 0.0;
+		$products_checked = [];
+		foreach ($values['product'] as $p) {
+			$pr = $this->products->getProduct((int)($p['id_product'] ?? 0));
+			if ($pr === null || $pr['id_products_status'] >= 2) { // neexistuje alebo už je rezervovaný/predaný
+				$this->sendJson(['status' => 400, 'message' => 'Niektorý z produktov už nie je dostupný.']);
+			}
+			$final_price += (float)$pr['properties']['final_price'];
+			$products_checked[] = array_merge(is_array($p) ? $p : [], ['id_product' => $pr['id'], 'product' => $pr]);
+		}
+		$ship_id = (int)($values['shipping']['shipping']['val'] ?? 0);
+		$pay_id = (int)($values['shipping']['payment']['val'] ?? 0);
+		if (!isset(self::SHIPPING_PRICES[$ship_id], self::PAYMENT_PRICES[$pay_id])) {
+			$this->sendJson(['status' => 400, 'message' => 'Neplatný spôsob dopravy alebo platby.']);
+		}
+		$values['shipping']['shipping']['price'] = self::SHIPPING_PRICES[$ship_id];
+		$values['shipping']['payment']['price'] = self::PAYMENT_PRICES[$pay_id];
+		$final_price += self::SHIPPING_PRICES[$ship_id] + self::PAYMENT_PRICES[$pay_id];
+		$values['final_price'] = round($final_price, 2);
+		$values['product'] = $products_checked;
+
+		// OPRAVA 2026-11-23: strlen(null) pri chýbajúcich adress2/firm
 		$profile = [
-			'phone' => $values['adress']['phone'],
-			'street' => $values['adress']['street'],
-			'town' =>	$values['adress']['town'],
-			'psc' =>	$values['adress']['psc'],
-			'country' => $values['adress']['country'],
-			'adress2'	=> strlen($values['adress']['adress2']['town']) ? Json::encode($values['adress']['adress2']) : null,
-			'firm'	=> strlen($values['adress']['firm']['name']) ? Json::encode($values['adress']['firm']) : null,
+			'phone' => $adress['phone'] ?? null,
+			'street' => $adress['street'] ?? null,
+			'town' =>	$adress['town'] ?? null,
+			'psc' =>	$adress['psc'] ?? null,
+			'country' => $adress['country'] ?? null,
+			'adress2'	=> strlen((string)($adress['adress2']['town'] ?? '')) ? Json::encode($adress['adress2']) : null,
+			'firm'	=> strlen((string)($adress['firm']['name'] ?? '')) ? Json::encode($adress['firm']) : null,
 		];
 		// Ak je užívateľ prihlásený, tak uprav údaje v jeho profile
 		if ($this->user->isLoggedIn() && $values['adress']['email'] == $this->user->getIdentity()->email) {
@@ -275,7 +318,9 @@ class ProductsPresenter extends BasePresenter
 			if ($this->user->getIdentity()->name != $values['adress']['name']) $u->update(['name' => $values['adress']['name']]);
 			$this->user_profiles->repair($u->id_user_profiles, $profile);
 		} else { // Ak nie je prihlásený, tak vytvor nového "bez hesla" 
-			$u = $this->user_main->add($values['adress']['name'], $values['adress']['email'], null, 0, 0, $profile);
+			// OPRAVA 2026-11-23: pre existujúci email (napr. druhý nákup) padalo na DuplicateEmailException.
+			// updateUserByShopping() existujúceho užívateľa aktualizuje, inak vytvorí nového.
+			$u = $this->user_main->updateUserByShopping((string)$adress['name'], (string)$adress['email'], null, 0, 0, $profile);
 		}
 
 		// Ulož nákup
@@ -283,7 +328,7 @@ class ProductsPresenter extends BasePresenter
 
 		// Zarezervuj produkty z košíka
 		foreach ($values['product'] as $p) {
-			$this->products->repair($p['id_product'], ['id_products_status' => 2]);
+			$this->products->repair((int)$p['id_product'], ['id_products_status' => 2]);
 		}
 
 		// Pre prihláseného užívateľa
@@ -332,7 +377,7 @@ class ProductsPresenter extends BasePresenter
 					'new_password_key' => $new_password_key,
 					'new_password_requested' => date("Y-m-d H:i:s", Time())
 				]);
-				$this->emailControl->sendAdminMail("Overenie e-mailu", "Požiadavka na overenie e-mailu:" . $u->email);
+				$this->sendAdminMailSafe("Overenie e-mailu", "Požiadavka na overenie e-mailu:" . $u->email);
 				$out = ['status' => '200', 'message'=>$this->texty_presentera->translate('register_email_ok')];
 			} catch (Email\SendException $e) {
 				$out = ['status' => '404', 'message'=>$this->texty_presentera->translate('send_email_err')];
@@ -367,9 +412,12 @@ class ProductsPresenter extends BasePresenter
 		];
 		$template = __DIR__ . '/../templates/emails/shopping_sumar' . ($to_admin ? '_admin' : '') . '.latte';
 		$header = $to_admin ? "Nový nákup" : "Zhrnutie nákupu";
-		$sp_id = $this->udaje->getValByName('nakup_spravca');
-		$spravca = $this->user_main->find($sp_id)->email;
-		$to = $to_admin ? $spravca : $data_nakup->user_main->email;
+		// OPRAVA 2026-11-23: kontrola existencie správcu nákupu (predtým find('')->email -> TypeError/null)
+		$sp = $this->user_main->find((int)$this->udaje->getValByName('nakup_spravca'));
+		$to = $to_admin ? ($sp?->email ?? $this->user_main->findOneBy(['user_roles.role' => 'admin'])?->email) : $data_nakup->user_main->email;
+		if ($to === null) {
+			return ['status' => 500, 'message' => "Príjemca e-mailu sa nenašiel."];
+		}
 		try {
 			$this->emailControl->sendMail(2, $to,	$header, null, $params,	$template);
 			return ['status' => 200, 'message' => "OK"]; //$params; //"OK";
@@ -396,9 +444,13 @@ class ProductsPresenter extends BasePresenter
 	public function actionChangeNakupStatus(): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
 
-		$ch_status = $this->nakup->changeNakupStatus((int)$values["id_nakup"], (int)$values["change_to"]);
+		$ch_status = $this->nakup->changeNakupStatus((int)($values["id_nakup"] ?? 0), (int)($values["change_to"] ?? 0));
+		// OPRAVA 2026-11-23: neexistujúci nákup
+		if ($ch_status === null) {
+			$this->sendJson(['status' => 404, 'message' => 'Nákup sa nenašiel.']);
+		}
 
 		$out = [
 			'new_status' => $ch_status["id_nakup_status"],
@@ -411,7 +463,7 @@ class ProductsPresenter extends BasePresenter
 			'shipping' => JSON::decode($ch_status['shipping'], forceArrays: true), 
 			'basePath' => $this->template->baseUrl,
 		];
-		$to = $this->user_main->find($ch_status['id_user_main'])->email;
+		$to = (string)$this->user_main->find((int)$ch_status['id_user_main'])?->email; // OPRAVA 2026-11-23: null-safe
 		$template = __DIR__ . '/../templates/emails/nakup_' . $ch_status["id_nakup_status"] . '.latte';
 		$message_er = "Pri odosielaní emailu došlo k neočakávanej chybe: %s . Skúste to, prosím, neskôr znovu. ";
 
@@ -446,16 +498,19 @@ class ProductsPresenter extends BasePresenter
 			} catch (Email\SendException $e) {
 				$out['message'] = sprintf($message_er, $e->getMessage());
 				$out['status'] = 500;
-				$ch_status = $this->nakup->changeNakupStatus((int)$values["id_nakup"], (int)$ch_status["old_id_status"]);
+				// OPRAVA 2026-11-23: kľúč sa volá 'old_nakup_status' (predtým 'old_id_status' -> status sa vrátil na 0)
+				$ch_status = $this->nakup->changeNakupStatus((int)$values["id_nakup"], (int)$ch_status["old_nakup_status"]);
 			}
 		}	elseif ($ch_status["id_nakup_status"] == 5) { // Uknčenie nákupu
 			
 			$products =  JSON::decode($ch_status['products'], forceArrays: true);
 			//dump($products);
 			foreach ($products as $p) {
-				//dumpe($p);
-				$ks = $this->products->find($p->id_product)->ks;
-				$this->products->repair($p->id_product, [
+				// OPRAVA 2026-11-23: JSON::decode(forceArrays: true) vracia polia -> $p['id_product'] (predtým $p->id_product)
+				$prod = $this->products->find((int)$p['id_product']);
+				if ($prod === null) continue;
+				$ks = $prod->ks;
+				$this->products->repair((int)$p['id_product'], [
 					'id_products_status' => 3, // Predaný
 					'ks' => $ks < 1 ? 0 : $ks - 1,
 				]);
@@ -476,12 +531,13 @@ class ProductsPresenter extends BasePresenter
 	 * @param int $id Id uzivatela
 	 * @param string $new_password_key Kontrolny retazec pre aktivaciu */
 	public function actionActivateEmail(int $id, string $new_password_key, int $id_nakup) : void {
-		$user_main_data = $this->user_main->find($id); // Najdi uzivatela
-		if ($new_password_key == $user_main_data->new_password_key) { //Aktivacne data su v poriadku
+		// OPRAVA 2026-11-23: bezpečné overenie kľúča (hash_equals, neprázdny, platnosť 7 dní); predtým '==' a "" == NULL
+		$user_main_data = $this->user_main->verifyPasswordKey($id, $new_password_key, '7 days'); // Najdi uzivatela
+		$nakup = $this->nakup->find($id_nakup);
+		if ($user_main_data !== null && $nakup !== null && $nakup->id_user_main == $user_main_data->id) { //Aktivacne data su v poriadku
 			$user_main_data->update(['id_user_roles' => 1, 'activated' => 1, 'new_password_key' => NULL]); // Aktivacia uzivatela
-			$this->emailControl->sendAdminMail("Aktivácia", "Aktivácia užívateľa:" . $user_main_data->name);
-			
-			$nakup = $this->nakup->find($id_nakup);
+			$this->sendAdminMailSafe("Aktivácia", "Aktivácia užívateľa:" . $user_main_data->name);
+
 			// Odoslanie info. e-mailu o nákupe objednávateľovi a aj správcovi
 			$out_u = $this->sendEmailAboutShopping($nakup);
 			$out_s = $this->sendEmailAboutShopping($nakup, true); //správcovi
@@ -496,13 +552,15 @@ class ProductsPresenter extends BasePresenter
 						. "došlo k chybe!";
 			}
 
+			// OPRAVA 2026-11-23: flashRedirect() v API module neexistuje -> flashMessage() + redirect()
 			$this->flashMessage($this->texty_presentera->translate('activate_ok'), 'success');
-			$this->flashRedirect(':Front:User:', $out , 'success');
+			$this->flashMessage($out, 'success');
+			$this->redirect(':Front:User:');
 
 		} else { //Neuspesna aktivacia
 			$this->flashMessage($this->texty_presentera->translate('activate_err2'), 'danger');
 		}
-		$this->redirect('Homepage:');
+		$this->redirect(':Front:Homepage:'); // OPRAVA 2026-11-23: v API module 'Homepage:' smerovalo na Api:Homepage
 	}
 
 }

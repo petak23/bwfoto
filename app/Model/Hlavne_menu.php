@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DbTable;
 
-use App\ApiModule\Components\Menu;
 use Nette;
 use Nette\Utils\Random;
 use Nette\Utils\Image;
@@ -53,100 +52,9 @@ class Hlavne_menu extends Table
 		return count($this->findBy(["id_nadradenej" => $id])) ? TRUE : FALSE;
 	}
 
-	/** 
-	 * Vypis menu pre Front modul
-	 * @param string $language Skratka zobrazovaneho jazyka */
-	public function getMenuFront(string $language = 'sk'): array
-	{
-		$id_reg = isset($this->user->getIdentity()->id_user_roles) ? $this->user->getIdentity()->id_user_roles : 0;
-		$h = clone $this->hlavne_menu_lang;
-		$s = $h->findBy(["hlavne_menu.id_user_roles <= " . $id_reg, "lang.skratka" => $language])
-			->where("hlavne_menu.druh.modul IS NULL OR hlavne_menu.druh.modul = ?", "Front");
-		$polozky = $s->order('hlavne_menu.id_hlavne_menu_cast, hlavne_menu.uroven, hlavne_menu.poradie ASC');
-		return count($polozky) ? $this->_getMenuFront($polozky) : [];
-	}
-
-	/** 
-	 * Vytvorenie menu pre front
-	 * @param Nette\Database\Table\Selection $polozky Vyber poloziek hl. menu
-	 * @param string $abs_link Absolutna cast odkazu */
-	private function _getMenuFront(Nette\Database\Table\Selection $polozky, string $abs_link = ""): array
-	{
-		$out = [];
-		$cislo_casti = 0;
-		foreach ($polozky as $ja) {
-			$v = $ja->hlavne_menu;
-			$pridaj = ($v->id_user_categories !== null) ?
-				(bool)count($this->user_in_categories->where(['id_user_categories' => $v->id_user_categories, 'id_user_main' => $this->user->getId()])) :
-				TRUE;
-			if ($pridaj) {
-				//Mam taku istu cast ako pred tym? Ak nie nastav cislo casti, ale len ak je to dovolene cez $casti
-				if ($cislo_casti !== $v->id_hlavne_menu_cast) { //Len jeden prechod cez toto a to na začiatku
-					$cislo_casti = $v->id_hlavne_menu_cast;
-					$temp_pol = new Menu\MenuNode;
-					$temp_pol->name = $v->hlavne_menu_cast->view_name;
-					$temp_pol->link = $abs_link . "Homepage:";
-					$temp_pol->id = -1 * $v->hlavne_menu_cast->id;
-					$out[] = ["node" => $temp_pol, "nadradena" => FALSE];
-					unset($temp_pol);
-				}
-				$for_link = $abs_link . ($v->druh->presenter == "Menu" ? "Clanky" : $v->druh->presenter) . ":";
-				$temp_pol = new Menu\MenuNode;
-				$temp_pol->name = $ja->menu_name;
-				$temp_pol->tooltip = $ja->h1part2;
-				$temp_pol->view_name = $ja->view_name;
-				$temp_pol->avatar = $v->avatar;
-				$temp_pol->anotacia = ($v->druh->presenter == "Clanky" && isset($ja->anotacia)) ? $ja->anotacia : FALSE;
-				$temp_pol->node_class = ($v->ikonka !== NULL && strlen($v->ikonka) > 2) ? $v->ikonka : NULL;
-				$temp_pol->link = $v->druh->je_spec_naz ? [$for_link] : $for_link;
-				$temp_pol->absolutna = $v->absolutna;
-				$temp_pol->novinka = $v->id_dlzka_novinky > 1 ? $v->modified->add(new \DateInterval('P' . $v->dlzka_novinky->dlzka . 'D')) : NULL;
-				$temp_pol->id = $v->id;
-				$out[] = ["node" => $temp_pol, "nadradena" => isset($v->id_nadradenej) ? $v->id_nadradenej : -1 * $v->hlavne_menu_cast->id];
-				unset($temp_pol);
-			}
-		}
-		return $out;
-	}
-
-	/** 
-	 * Vypis menu pre mapu webu
-	 * @param int $lang_id Id zobrazovaneho jazyka */
-	public function getMenuMapa(int $lang_id): array
-	{
-		$polozky = $this->hlavne_menu_lang->findBy(["hlavne_menu.id_user_roles" => 0, "id_lang" => $lang_id])
-			->order('hlavne_menu.id_hlavne_menu_cast, hlavne_menu.uroven, hlavne_menu.poradie ASC');
-		return count($polozky) ? $this->_getMenuMapa($polozky) : [];
-	}
-
-	/** 
-	 * Vytvorenie menu pre mapu
-	 * @param Nette\Database\Table\Selection $polozky Vyber poloziek hl. menu */
-	private function _getMenuMapa(Nette\Database\Table\Selection $polozky): array
-	{
-		$out = [];
-		$cislo_casti = 0;
-		foreach ($polozky as $ja) {
-			$v = $ja->hlavne_menu;
-			//Mam taku istu cast ako pred tym? Ak nie nastav cislo casti, ale len ak je to dovolene cez $casti
-			if ($cislo_casti !== $v->id_hlavne_menu_cast) { //Len jeden prechod cez toto a to na začiatku
-				$cislo_casti = $v->id_hlavne_menu_cast;
-				$temp_pol = new Menu\MenuNode;
-				$temp_pol->link = "//:Front:Homepage:";
-				$temp_pol->id = -1 * $v->hlavne_menu_cast->id;
-				$out[] = ["node" => $temp_pol, "nadradena" => FALSE];
-				unset($temp_pol);
-			}
-			$for_link = "//:Front:" . ($v->druh->presenter == "Menu" ? "Clanky" : $v->druh->presenter) . ":";
-			$temp_pol = new Menu\MenuNode;
-			$temp_pol->link = $v->druh->je_spec_naz ? [$for_link] : $for_link;
-			$temp_pol->absolutna = $v->absolutna;
-			$temp_pol->id = $v->id;
-			$out[] = ["node" => $temp_pol, "nadradena" => isset($v->id_nadradenej) ? $v->id_nadradenej : -1 * $v->hlavne_menu_cast->id];
-			unset($temp_pol);
-		}
-		return $out;
-	}
+	// OPRAVA 2026-11-23: odstránené nepoužívané getMenuFront(), _getMenuFront(), getMenuMapa(), _getMenuMapa().
+	// Nastavovali vlastnosti link/absolutna/novinka, ktoré Api MenuNode (SmartObject) nedeklaruje -> MemberAccessException;
+	// navyše $v->modified->add() mutovalo DateTime priamo v ActiveRow.
 
 	/** Vypis menu pre Admin modul
 	 * @param int $lang_id Id jazyka */
@@ -297,7 +205,7 @@ class Hlavne_menu extends Table
 	{
 		if ($values->avatar->hasFile()) {
 			if ($values->avatar->isImage()) {
-				if (($tmp = $this->find($values->id)->avatar) !== NULL) {
+				if (($tmp = $this->find((int)$values->id)?->avatar) !== NULL) { // OPRAVA 2026-11-23: null-safe
 					$this->_delAvatar($tmp, $avatar_path, $www_dir);
 				}
 				$values->avatar = $this->_uploadTitleImage($values->avatar, $www_dir . "/" . $avatar_path);
@@ -321,6 +229,7 @@ class Hlavne_menu extends Table
 	public function zmazTitleImage(int $id, string $avatar_path, string $www_dir): ?Nette\Database\Table\ActiveRow
 	{
 		$hl = $this->find($id);
+		if ($hl === null) return null; // OPRAVA 2026-11-23: null-safe
 		if (is_string($hl->avatar)) {
 			$this->_delAvatar($hl->avatar, $avatar_path, $www_dir);
 		}
@@ -341,9 +250,11 @@ class Hlavne_menu extends Table
 		return $avatar_name;
 	}
 
-	private function _delAvatar(string $avatar_name, string $avatar_path, string $www_dir)
+	// OPRAVA 2026-11-23: ?string – volá sa aj s $values->old_avatar = null (strict_types -> TypeError);
+	// is_file() aj unlink() s rovnakou cestou
+	private function _delAvatar(?string $avatar_name, string $avatar_path, string $www_dir)
 	{
-		if ($avatar_name !== NULL && is_file($avatar_path . $avatar_name)) {
+		if ($avatar_name !== NULL && $avatar_name !== '' && is_file($www_dir . "/" . $avatar_path . $avatar_name)) {
 			unlink($www_dir . "/" . $avatar_path . $avatar_name);
 		}
 	}
@@ -370,15 +281,16 @@ class Hlavne_menu extends Table
 		Nette\Database\Table\Selection $lang
 	): int {
 		// Vyber hodnoty pre DB tabulku hlavne_menu, uloz a odstran z pola values
-		$uloz = $this->ulozPolozku(array_merge(
-			$default,
-			[
-				'id_hlavicka'  => isset($values->id_hlavicka) ? $values->id_hlavicka : 0,
-				'poradie'      => $values->poradie,
-				'absolutna'    => isset($values->absolutna) ? $values->absolutna : null,
-				'sk_menu_name' => $values->sk_menu_name
-			]
-		));
+		$to_save = [
+			'id_hlavicka'  => isset($values->id_hlavicka) ? $values->id_hlavicka : 0,
+			'poradie'      => $values->poradie,
+			'sk_menu_name' => $values->sk_menu_name
+		];
+		// OPRAVA 2026-11-23: 'absolutna' sa ukladá len ak je vo formulári (predtým sa pri každom uložení prepísala na NULL)
+		if (isset($values->absolutna)) {
+			$to_save['absolutna'] = strlen((string)$values->absolutna) ? $values->absolutna : null;
+		}
+		$uloz = $this->ulozPolozku(array_merge($default, $to_save));
 		unset($values->id_hlavicka, $values->poradie, $values->absolutna);
 		// Uloz do tabulky hlavne_menu_lang
 		if (!empty($uloz['id'])) {
@@ -396,7 +308,7 @@ class Hlavne_menu extends Table
 			foreach ($items as $k => $v) {
 				if ((int)$v > 0) { // Id polozky musi by cislo
 					$p = $this->repair((int)$v, ['poradie' => ((int)$k + 1)]);
-					if ($p->id > 0) {
+					if ($p !== null && $p->id > 0) { // OPRAVA 2026-11-23: repair() vracia null pre neexistujúce id
 						$_tmp_c++;
 					}
 				}

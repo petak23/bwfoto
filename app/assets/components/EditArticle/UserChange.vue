@@ -73,7 +73,6 @@ onMounted(() => {
 		users.value = response.data
 	})
 	.catch((error) => {
-		console.log(error);
 	})
 	id_user_main.value = props.article.id_user_main
 })

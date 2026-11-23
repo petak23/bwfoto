@@ -117,7 +117,7 @@ class LangPresenter extends BasePresenter
    * @param int $id Id editovaneho jazyka */
   public function actionEdit(int $id): void
   {
-    if (($jazyk = $this->lang->find($id)) === FALSE) {
+    if (($jazyk = $this->lang->find($id)) === null) { // OPRAVA 2026-11-23: find() vracia null, nie FALSE
       $this->setView('notFound');
     } else {
       $this->template->h2 = 'Editácia jazyka: ' . $jazyk->nazov;
@@ -160,6 +160,20 @@ class LangPresenter extends BasePresenter
       $this->flashRedirect('Lang:', 'Jazyk bol úspešne uložený!', 'success');
     } else {                          //Ulozenie sa nepodarilo
       $this->flashMessage('Došlo k chybe a jazyk sa neuložil. Skúste neskôr znovu...', 'danger');
+    }
+  }
+
+  /**
+   * OPRAVA 2026-11-23: v šablóne Lang/default.latte je odkaz confirmForm:confirmDelete!, ale presenter
+   * nemal metódu confirmedDelete() -> chyba pri potvrdení. Slovenčinu (id 1) a jazyk s prekladmi nemožno zmazať. */
+  function confirmedDelete(array $params): void
+  {
+    $id = (int)($params['id'] ?? 0);
+    $ok = $id > 1 && $this->lang->find($id) !== null
+      && $this->hlavne_menu_lang->findBy(['id_lang' => $id])->count() == 0;
+    $this->_ifMessage($ok && $this->lang->zmaz($id) == 1, 'Jazyk bol vymazaný!', 'Jazyk nie je možné vymazať (neexistuje, je základný alebo má preklady)!');
+    if (!$this->isAjax()) {
+      $this->redirect('Lang:');
     }
   }
 }

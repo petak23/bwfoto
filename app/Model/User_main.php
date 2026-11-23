@@ -41,10 +41,37 @@ class User_main extends Table
 
 	private $passwords;
 
+	/** OPRAVA 2026-11-23: stĺpce, ktoré sa nikdy neposielajú cez API */
+	private const SENSITIVE_COLUMNS = ['password', 'new_password_key', 'new_password_requested', 'new_email', 'new_email_key', 'last_ip', 'ban_reason'];
+
 	public function __construct(Nette\Security\Passwords $passwords, Database\Explorer $db)
 	{
 		$this->passwords = $passwords;
-		$this->connection = $db;
+		// OPRAVA 2026-11-23: volanie rodičovského konštruktora (kontrola pripojenia a názvu tabuľky)
+		parent::__construct($db);
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Bezpečné overenie kľúča (reset hesla / aktivácia).
+	 * Kľúč musí byť neprázdny, porovnáva sa cez hash_equals() (predtým '==' a "" == NULL bolo true)
+	 * a nesmie byť starší ako $max_age (podľa stĺpca new_password_requested).
+	 * Vráti riadok užívateľa alebo null. */
+	public function verifyPasswordKey(int $id, string $key, string $max_age = '1 day'): ?Database\Table\ActiveRow
+	{
+		if ($id <= 0 || strlen($key) < 10) {
+			return null;
+		}
+		$u = $this->find($id);
+		if ($u === null || $u->new_password_key === null || !hash_equals((string)$u->new_password_key, $key)) {
+			return null;
+		}
+		if ($u->new_password_requested !== null) {
+			$limit = Nette\Utils\DateTime::from($u->new_password_requested)->modify('+' . $max_age);
+			if ($limit < new \DateTime) {
+				return null;
+			}
+		}
+		return $u;
 	}
 
 	/** Test existencie emailu */
@@ -56,13 +83,16 @@ class User_main extends Table
 	/** Aktualizuje IP adresu posledneho prihlasenia */
 	public function logLastIp(int $id, string $ip): bool
 	{
-		return $this->find($id)->update([self::COLUMN_LAST_IP => $ip]);
+		// OPRAVA 2026-11-23: kontrola existencie užívateľa
+		$u = $this->find($id);
+		return $u !== null ? $u->update([self::COLUMN_LAST_IP => $ip]) : false;
 	}
 
+	// OPRAVA 2026-11-23: 'string $password = null' -> '?string' (implicitne nullable je deprecated v PHP 8.4)
 	public function updateUserByShopping(
 		string $name,
 		string $email,
-		string $password = null,
+		?string $password = null,
 		int $activated = 0,
 		int $role = 0,
 		array $profile = []
@@ -70,7 +100,8 @@ class User_main extends Table
 		$u = $this->findOneBy([self::COLUMN_EMAIL => $email]);
 		if ($u != null) {
 			if ($u->name != $name) $u->update([self::COLUMN_NAME => $name]);
-			$this->connection->table('user_profiles')->get($u->{self::COLUMN_ID_USER_PROFILES})->update($profile);
+			// OPRAVA 2026-11-23: null-safe, ak užívateľ nemá profil
+			$this->connection->table('user_profiles')->get((int)$u->{self::COLUMN_ID_USER_PROFILES})?->update($profile);
 		} else {
 			$u = $this->add($name, $email, $password, $activated, $role, $profile);
 		}
@@ -79,10 +110,11 @@ class User_main extends Table
 
 	/** Adds new user.
 	 * @throws DuplicateEmailException */
+	// OPRAVA 2026-11-23: '?string' pre $email a $password (TypeError pri null zo strict_types volaní)
 	public function add(
 		string $name,
-		string $email,
-		string $password = null,
+		?string $email,
+		?string $password = null,
 		int $activated = 0,
 		int $role = 0,
 		array $profile = []
@@ -91,7 +123,8 @@ class User_main extends Table
 			$user_profiles = $this->connection->table('user_profiles')->insert($profile);
 			return $this->pridaj([
 				self::COLUMN_NAME             => $name,
-				self::COLUMN_PASSWORD_HASH    => $password !== null ? $this->passwords->needsRehash($password) : null,
+				// OPRAVA 2026-11-23: ukladal sa výsledok needsRehash() (bool) namiesto hashu hesla
+				self::COLUMN_PASSWORD_HASH    => $password !== null ? $this->passwords->hash($password) : null,
 				self::COLUMN_EMAIL            => $email,
 				self::COLUMN_ID_USER_PROFILES => $user_profiles->id,
 				self::COLUMN_ACTIVATED        => $activated,
@@ -184,7 +217,8 @@ class User_main extends Table
 	 * @param array $param Pole parametrov */
 	public function findIdBy(array $param = []): int
 	{
-		return ($tmp = $this->findOneBy($param)) !== FALSE ? $tmp->{self::COLUMN_ID} : 0;
+		// OPRAVA 2026-11-23: findOneBy() vracia null, nie FALSE
+		return ($tmp = $this->findOneBy($param)) !== null ? $tmp->{self::COLUMN_ID} : 0;
 	}
 
 	public function getUser(int $id): ?Database\Table\ActiveRow
@@ -209,7 +243,13 @@ class User_main extends Table
 				$out[$v['field']] = $usr->{$v['field']};
 			}
 		}
-		if (!$with_password) unset($out[self::COLUMN_PASSWORD_HASH]);
+		// OPRAVA 2026-11-23: predtým sa vracali všetky stĺpce okrem hesla (aj new_password_key!).
+		// Citlivé stĺpce sa teraz vždy odstránia, heslo len ak nie je $with_password.
+		foreach (self::SENSITIVE_COLUMNS as $c) {
+			if ($c !== self::COLUMN_PASSWORD_HASH || !$with_password) {
+				unset($out[$c]);
+			}
+		}
 		return $out;
 	}
 }

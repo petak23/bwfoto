@@ -76,9 +76,22 @@ class SignPresenter extends BasePresenter
 	}*/
 
 
+	/** @var Nette\Caching\Storage @inject */
+	public $cacheStorage;
+
+	/** OPRAVA 2026-11-23: max. počet neúspešných prihlásení z jednej IP za 15 minút (ochrana pred brute-force) */
+	private const MAX_FAILED_LOGINS = 5;
+
 	public function actionIn(): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		// OPRAVA 2026-11-23: bezpečné načítanie JSON, obmedzenie počtu neúspešných pokusov o prihlásenie
+		$_post = $this->getJsonInput(); // @help 1.)
+		$cache = new Nette\Caching\Cache($this->cacheStorage, 'api-sign-in');
+		$ip_key = 'fail_' . md5((string) $this->getHttpRequest()->getRemoteAddress());
+		$failed = (int) $cache->load($ip_key);
+		if ($failed >= self::MAX_FAILED_LOGINS) {
+			$this->sendJson(['status' => 429, 'error' => 'Príliš veľa neúspešných pokusov o prihlásenie. Skúste to znovu o 15 minút.']);
+		}
 
 		try {
 			/*if (!Validators::isEmail($_post['email'])) { 
@@ -86,23 +99,26 @@ class SignPresenter extends BasePresenter
 			}*/
 
 			// Kontroly. Pri chybe vyhadzuje výnimku: Nette\Utils\AssertionException
-			Validators::assert($_post['email'], 'email', 'Nesprávny tvar emailu'); // Kontrola, či bol zadaný email v správnom tvare
+			Validators::assert($_post['email'] ?? null, 'email', 'Nesprávny tvar emailu'); // Kontrola, či bol zadaný email v správnom tvare
 
 			/*if (!checkdnsrr(array_pop(explode("@", $_post['email'])), "MX")) { // @help 2.)
 				throw new Nette\Utils\AssertionException('Daná doména pre email neexzistuje!');					// Kontrola, či daná doména existuje
 			}*/
 
-			Validators::assert($_post['password'], 'string:3..', 'Heslo musí mať viac ako 3 znaky!'); // Kontrola, či heslo má aspoň 3 znaky
+			Validators::assert($_post['password'] ?? null, 'string:3..', 'Heslo musí mať aspoň 3 znaky!'); // Kontrola, či heslo má aspoň 3 znaky
 
 			$this->user->login($_post['email'], $_post['password']);
-			
-			$message = "Užívateľ: '" . $this->user->getIdentity()->name . "' sa prihlásil"; 
-			$this->myMailer->sendAdminMail("Prihlásenie", $message);
+			$cache->remove($ip_key);
+
+			$message = "Užívateľ: '" . $this->user->getIdentity()->name . "' sa prihlásil";
+			$this->sendAdminMailSafe("Prihlásenie", $message); // OPRAVA 2026-11-23: zlyhanie mailu nezhodí prihlásenie
 
 			$this->getActualUserInfo();
 		} catch (Nette\Security\AuthenticationException $e) {
+			// OPRAVA 2026-11-23: neúspešný pokus sa zaráta a zaloguje (predtým email adminovi pri každom pokuse)
+			$cache->save($ip_key, $failed + 1, [Nette\Caching\Cache::Expire => '15 minutes']);
 			$message = "Pokus o prihlásenie z emailu: '" . $_post['email'] . "' sa nepodaril z dôvodu: " . $e->getMessage();
-			$this->myMailer->sendAdminMail("Neúspešné prihlásenie", $message);
+			\Tracy\Debugger::log($message . " IP: " . $this->getHttpRequest()->getRemoteAddress(), 'api-access');
 			$this->sendJson(['status' => 500, 'error' => 'Uživateľské meno alebo heslo je nesprávne!!!']);
 		} catch (Nette\Utils\AssertionException $e) {
 			$this->sendJson(['status' => 500, 'error' => 'Zadajte hodnoty v správnom tvare!!!']);

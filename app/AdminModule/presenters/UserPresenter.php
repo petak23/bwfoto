@@ -132,28 +132,40 @@ class UserPresenter extends BasePresenter
 	/** 
 	 * Funkcia pre spracovanie signálu vymazavania užívateľa
 	 * @param int $id Id užívateľa */
+	/**
+	 * OPRAVA 2026-11-23:
+	 * - CSRF: signál je povolený len cez POST z rovnakého pôvodu (predtým stačil GET odkaz ?do=confirmedDeleteUser&id=...)
+	 * - chýbajúce '/' v ceste k adresáru avatara ($wwwDir . "/" . $dir_to_user)
+	 * - kontrola existencie užívateľa, nemožno zmazať seba
+	 * - delUser() dostáva id užívateľa (predtým id profilu -> mazali sa záznamy iného užívateľa)
+	 * - odstránené $this['usersGrid'] (komponent neexistuje) */
+	#[\Nette\Application\Attributes\Requires(methods: 'POST', sameOrigin: true)]
 	function handleConfirmedDeleteUser(int $id)
 	{
-		$path = $this->wwwDir . $this->dir_to_user . $id;
+		$user_d = $this->user_main->find($id);
+		if ($user_d === null || $id == $this->user->getId()) {
+			$this->flashRedirect('User:', 'Užívateľa nie je možné zmazať!', 'danger');
+		}
+		$path = $this->wwwDir . "/" . $this->dir_to_user . $id;
 		try {
 			if (is_dir($path)) { //Vymazanie adresaru s avatarom
-				foreach (glob("$path*.{jpg,jpeg,gif,png}", GLOB_BRACE) as $file) {
+				foreach (glob("$path/*.{jpg,jpeg,gif,png}", GLOB_BRACE) as $file) {
 					@unlink($file);
 				}
-				rmdir($path);
+				@rmdir($path);
 			}
-			$user_d = $this->user_main->find($id);
-			$this->user_main->repair($id, ['id_user_profiles' => 1]);
-			$this->user_profiles->delUser($user_d->id_user_profiles);
-			$this->user_in_categories->findBy(['id_user_main' => $id])->delete();
+			$id_profile = $user_d->id_user_profiles;
+			$this->user_profiles->delUser($id);
 			$this->user_main->zmaz($id);
+			if ($id_profile !== null && $id_profile > 1) {
+				$this->user_profiles->zmaz($id_profile);
+			}
 			$this->flashMessage('Užívateľ ' . $user_d->name . ' bol zmazaný!', 'success');
 		} catch (DriverException $e) {
 			$this->flashMessage('Došlo k chybe pri vymazávaní. Skúste neskôr znovu...' . $e->getMessage(), 'danger');
 		}
 		if ($this->isAjax()) {
 			$this->redrawControl();
-			$this['usersGrid']->reload();
 		} else {
 			$this->redirect('User:');
 		}
@@ -167,7 +179,7 @@ class UserPresenter extends BasePresenter
 
 	public function actionEditCategori($id = 0)
 	{
-		if ($id && ($categ = $this->user_categories->find($id)) === FALSE) {
+		if ($id && ($categ = $this->user_categories->find((int)$id)) === null) { // OPRAVA 2026-11-23: find() vracia null, nie FALSE
 			$this->setView('notFound');
 		} elseif ($id) {
 			$this["editCategoriForm"]->setDefaults($categ);
@@ -193,9 +205,11 @@ class UserPresenter extends BasePresenter
 	 * @param string $nazov - nazov polozky z hl. menu - na zrusenie?
 	 * @param string $druh - blizsia specifikacia, kde je to potrebne
 	 */
-	function confirmedDelete($id, $nazov, $druh = "")
+	// OPRAVA 2026-11-23: ConfirmationDialog volá handler s jedným poľom parametrov (predtým ($id, $nazov, $druh) -> ArgumentCountError)
+	function confirmedDelete(array $params)
 	{
-		if ($druh === "categori") {
+		$id = (int)($params['id'] ?? 0);
+		if (($params['druh'] ?? '') === "categori" && $id > 0) {
 			try {
 				$this->user_categories->zmaz($id);
 				$this->flashMessage('Kategória bola zmazaná!', 'success');

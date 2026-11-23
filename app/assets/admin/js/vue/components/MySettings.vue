@@ -8,11 +8,9 @@ const store = useMainStore()
 const getMySettings = () => {
 	MainService.getMySettings()
 		.then(response => {
-			//console.log(response.data)
 			store.udaje_webu = response.data
 		})
 		.catch((error) => {
-			console.log(error);
 		})
 }
 

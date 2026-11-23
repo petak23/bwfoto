@@ -32,19 +32,20 @@ class VerziePresenter extends BasePresenter
 	 * @param int $id Id verzie */
 	public function actionGetVersion(int $id): void
 	{
-		$this->sendJson($this->verzie->find($id)->toArray());
+		// OPRAVA 2026-11-23: toArray() na null pri neexistujúcej verzii
+		$v = $this->verzie->find($id);
+		$this->sendJson($v !== null ? $v->toArray() : ['status' => 404]);
 	}
 
 	/** Uloženie verzie do DB 
 	 * @param int $id Id_hlavne_menu, ku ktorému ukladám dokument */
 	public function actionSave(int $id): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true);
-		//dumpe($_post['to_save']);
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
 		$sk = $this->verzie->ulozVerziu(Utils\ArrayHash::from([
 			'id'				=> $id,
-			'cislo'     => $_post['number'],
-			'text'      => $_post['text'],
+			'cislo'     => (string)($_post['number'] ?? ''),
+			'text'      => (string)($_post['text'] ?? ''),
 			'modified'  => date("Y-m-d H:i:s"),
 		]), true);
 		$upload = $sk !== null ? ['status' => 200, 'data' => $this->verzie->vsetky(true)] : ['status'  => 500, 'data' => null];
@@ -54,23 +55,28 @@ class VerziePresenter extends BasePresenter
 
 	public function actionDelete(int $id): void 
 	{
-		$out = $this->user->isAllowed('Api:Verzie','del') ? 
+		$out = $this->isAllowedSafe('Api:Verzie','del') ? 
 						($this->verzie->zmaz($id) ? ['status' => 200] : ['status' => 500]) : ['status'=> 404];
 		$this->sendJson($out);
 	}
 
 	/** Signal pre odoslanie informacneho emailu */
-  public function actionSendInfoEmail($id): void
+  // OPRAVA 2026-11-23: typ parametra, kontrola existencie verzie, $this->emailControl -> $this->myMailer
+  // a cesta k šablóne (v ApiModule/templates/Verzie neexistovala, je v AdminModule/templates/Verzie)
+  public function actionSendInfoEmail(int $id): void
   {
     $values = $this->verzie->find($id);
+    if ($values === null) {
+      $this->sendJson(['status' => 404, 'message' => 'Verzia sa nenašla.']);
+    }
     $params = [
       "site_name" => $this->nazov_stranky,
       "cislo"     => $values->cislo,
       "text"      => $values->text,
-      "odkaz"     => $this->link("Verzie:default"),
+      "odkaz"     => $this->link("//:Admin:Verzie:default"),
     ];
     try {
-      $send = $this->emailControl->nastav(__DIR__ . '/../templates/Verzie/verzie-html.latte', 1, 4)
+      $send = $this->myMailer->nastav(__DIR__ . '/../../AdminModule/templates/Verzie/verzie-html.latte', 1, 4)
         ->send($params, 'Nová verzia stránky');
 			$out = [ 'status' => 200, 'message'=> 'E-mail bol odoslany v poriadku na emaily: ' . $send];
     } catch (Email\SendException $e) {

@@ -37,12 +37,15 @@ class SearchPresenter extends BasePresenter
 	/** Zakladna akcia */
 	public function actionDefault(string $searchStr)
 	{
-		$searchOld = $searchStr;
-		$searchStr = '%' . $searchStr . '%';
+		$searchOld = htmlspecialchars($searchStr, ENT_QUOTES); // OPRAVA 2026-11-23: porovnáva sa s escapovanými slovami
+		// OPRAVA 2026-11-23: escapovanie zástupných znakov LIKE (%, _) vo vstupe
+		$searchStr = '%' . addcslashes($searchStr, '%_\\') . '%';
+		// OPRAVA 2026-11-23: hľadá sa len v článkoch, na ktoré má užívateľ oprávnenie (predtým aj v článkoch len pre registrovaných)
+		$perm = 'hlavne_menu.id_user_roles <= ' . (int)$this->id_reg;
 
 		// -- Hladanie v nadpisoch článkov --
 		$search = $this->hlavne_menu_lang
-			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1])
+			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1, $perm])
 			->where('LOWER(menu_name) LIKE LOWER(?) OR LOWER(h1part2) LIKE LOWER(?) OR LOWER(hlavne_menu_lang.view_name) LIKE LOWER(?)', $searchStr, $searchStr, $searchStr)
 			->limit($this->max_finds);
 		$out = [];
@@ -57,11 +60,11 @@ class SearchPresenter extends BasePresenter
 
 		// -- Hladanie v textoch článkov --
 		$search = $this->hlavne_menu_lang
-			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1])
+			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1, $perm])
 			->where('LOWER(text) LIKE LOWER(?) OR LOWER(anotacia) LIKE LOWER(?)', $searchStr, $searchStr)
 			->limit($this->max_finds);
 		foreach ($search as $s) {
-			$tmp = explode(" ", $s->text);
+			$tmp = array_map(fn($w) => htmlspecialchars($w, ENT_QUOTES), explode(" ", strip_tags((string)$s->text))); // OPRAVA 2026-11-23: bez HTML značiek a escapované (výstup ide do v-html)
 			$my_key = [];
 			foreach ($tmp as $key => $value) {
 				if (mb_stripos($value, $searchOld) !== false) {
@@ -89,7 +92,7 @@ class SearchPresenter extends BasePresenter
 
 		// -- Hladanie v nadpisoch  dokumentov --
 		$search = $this->dokumenty
-			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1])
+			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1, $perm])
 			->where('LOWER(name) LIKE LOWER(?)', $searchStr)
 			->limit($this->max_finds);
 		foreach ($search as $s) {
@@ -103,11 +106,11 @@ class SearchPresenter extends BasePresenter
 
 		// -- Hladanie v popisoch dokumentov --
 		$search = $this->dokumenty
-			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1])
+			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1, $perm])
 			->where('LOWER(description) LIKE LOWER(?)', $searchStr)
 			->limit($this->max_finds);
 		foreach ($search as $s) {
-			$tmp = explode(" ", $s->description);
+			$tmp = array_map(fn($w) => htmlspecialchars($w, ENT_QUOTES), explode(" ", strip_tags((string)$s->description))); // OPRAVA 2026-11-23: bez HTML značiek a escapované (výstup ide do v-html)
 			$my_key = [];
 			foreach ($tmp as $key => $value) {
 				if (mb_stripos($value, $searchOld) !== false) {
@@ -135,7 +138,7 @@ class SearchPresenter extends BasePresenter
 
 		// -- Hladanie v nadpisoch produktov --
 		$search = $this->produkty
-			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1])
+			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1, $perm])
 			->where('LOWER(name) LIKE LOWER(?)', $searchStr)
 			->limit($this->max_finds);
 		foreach ($search as $s) {
@@ -149,11 +152,11 @@ class SearchPresenter extends BasePresenter
 
 		// -- Hladanie v popisoch produktov --
 		$search = $this->produkty
-			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1])
+			->findBy(['hlavne_menu.hlavne_menu_cast.mapa_stranky' => 1, $perm])
 			->where('LOWER(description) LIKE LOWER(?)', $searchStr)
 			->limit($this->max_finds);
 		foreach ($search as $s) {
-			$tmp = explode(" ", $s->description);
+			$tmp = array_map(fn($w) => htmlspecialchars($w, ENT_QUOTES), explode(" ", strip_tags((string)$s->description))); // OPRAVA 2026-11-23: bez HTML značiek a escapované (výstup ide do v-html)
 			$my_key = [];
 			foreach ($tmp as $key => $value) {
 				if (mb_stripos($value, $searchOld) !== false) {

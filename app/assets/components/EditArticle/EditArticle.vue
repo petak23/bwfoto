@@ -64,7 +64,6 @@ const saveChanges = (data) => {
 const avatarView = computed(() => {
 	let avatar_en = store.article != null && (store.article.avatar !== undefined || store.article.avatar != null)
 	let kol = (props.article_avatar_view_in & 2) && avatar_en
-	//console.log(kol)
   return kol
 })
 

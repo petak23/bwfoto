@@ -35,7 +35,7 @@ class ProductsViewControl extends Control
    * @param DbTable\Lang $lang  */
   public function __construct(DbTable\Products $products, DbTable\Lang $lang)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->products = $products;
     $this->texts = new Language_support\LanguageMain($lang);
   }

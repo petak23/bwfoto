@@ -39,7 +39,7 @@ class FrontZobrazKartyPodclankovControl extends Nette\Application\UI\Control
    * @param Language_support\LanguageMain $texts */
   public function __construct(DbTable\Hlavne_menu_lang $hlavne_menu_lang, DbTable\Dokumenty $dokumenty, Language_support\LanguageMain $texts)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->hlavne_menu_lang = $hlavne_menu_lang;
     $this->dokumenty = $dokumenty;
     $this->texts = $texts;

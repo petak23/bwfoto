@@ -52,7 +52,6 @@ const del = () => {
 	if (window.confirm('Naozaj chceš vymazať?')) {
 		MainService.getDeleteVersion(is_visible.value)
 		.then((response) => {
-			console.log(response.data)
 			let stc = parseInt(response.data.status)
 			if (stc == 200) {
 				items.value = items.value.filter((item) => item.id != is_visible.value)
@@ -75,7 +74,6 @@ const del = () => {
 const sendInfoEmail = () => {
 	MainService.getSendInfoMailVersion(is_visible.value)
 	.then((response) => {
-		console.log(response.data)
 		let stc = parseInt(response.data.status)
 		if (stc == 200) {
 			storeF.showMessage(response.data.message, 'success', 'Podarilo sa...', 5000)
@@ -101,7 +99,6 @@ const active_item = computed(() => {
 onMounted(() => {
 	MainService.getAllVersions()
 		.then(response => {
-			//console.log(response.data);
 
 			items.value = response.data
 			is_visible.value = items.value[0].id

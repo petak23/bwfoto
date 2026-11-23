@@ -3,6 +3,7 @@
 namespace App\FrontModule\Presenters;
 
 use DbTable;
+use Exception; // OPRAVA 2026-11-23: bez importu catch (Exception) chytal neexistujúcu App\FrontModule\Presenters\Exception
 use Language_support;
 use Latte;
 use Nette\Application\UI\Form;
@@ -57,16 +58,22 @@ class UserLogPresenter extends BasePresenter
       }
     }
     //Najdem aktualne prihlaseneho clena
-    $this->uzivatel = $this->user_main->find($this->user->getIdentity()->getId());
+    // OPRAVA 2026-11-23: pre akciu activateNewEmail môže byť užívateľ neprihlásený -> getIdentity() je null
+    $this->uzivatel = $this->user->isLoggedIn() ? $this->user_main->find($this->user->getId()) : null;
+    if ($this->action != 'activateNewEmail' && $this->uzivatel === null) {
+      $this->user->logout(true);
+      $this->flashRedirect('User:', $this->texty_presentera->translate('base_nie_je_opravnenie1'), 'danger');
+    }
   }
 
   public function actionDefault()
   {
     $this["userEditForm"]->setDefaults($this->uzivatel);
+    // OPRAVA 2026-11-23: relácia sa volá user_profiles (predtým user_profile -> chyba); null-safe;
+    // 'avatar' je upload pole – predvolená hodnota sa mu nenastavuje
     $this["userEditForm"]->setDefaults([
-      'avatar' => $this->uzivatel->user_profile->avatar,
-      'news'  => $this->uzivatel->user_profile->news,
-      'pohl'  => $this->uzivatel->user_profile->pohl
+      'news'  => $this->uzivatel->user_profiles?->news,
+      'pohl'  => $this->uzivatel->user_profiles?->pohl
     ]);
   }
 
@@ -145,6 +152,7 @@ class UserLogPresenter extends BasePresenter
     //Vygeneruj kluc pre zmenu e-mailu
     $email_key = Random::generate(25); //$this->hasser->HashPassword($values->email.date("Y-m-d H:i:s", Time()));
     $uzivatel = $this->user_main->find(1); //Najdenie odosielatela emailu
+    $from_email = $uzivatel?->email ?? $this->nastavenie['admin_email']; // OPRAVA 2026-11-23: null-safe odosielateľ
     $templ = new Latte\Engine;
     $params = [
       "site_name" => $this->nazov_stranky,
@@ -157,7 +165,7 @@ class UserLogPresenter extends BasePresenter
       "odkaz"     => 'http://' . $this->nazov_stranky . $this->link("UserLog:activateNewEmail", $this->uzivatel->id, $email_key),
     ];
     $mail = new Message;
-    $mail->setFrom($this->nazov_stranky . ' <' . $uzivatel->email . '>')
+    $mail->setFrom($this->nazov_stranky . ' <' . $from_email . '>')
       ->addTo($values->email)
       ->setSubject($this->texty_presentera->translate('mail_change'))
       ->setHtmlBody($templ->renderToString(__DIR__ . '/../templates/UserLog/email_change-html.latte', $params));
@@ -171,10 +179,12 @@ class UserLogPresenter extends BasePresenter
     }
   }
 
-  public function actionActivateNewEmail($id, $new_email_key)
+  // OPRAVA 2026-11-23: typy parametrov, kontrola null, porovnanie kľúča cez hash_equals() (predtým '==' a "" == NULL bolo true)
+  public function actionActivateNewEmail(int $id, string $new_email_key)
   {
     $user_main_data = $this->user_main->find($id);
-    if ($new_email_key == $user_main_data->new_email_key) { //Aktivacia prebeha v poriadku
+    if ($user_main_data !== null && strlen($new_email_key) && $user_main_data->new_email_key !== null
+        && $user_main_data->new_email !== null && hash_equals((string)$user_main_data->new_email_key, $new_email_key)) { //Aktivacia prebeha v poriadku
       try {
         $this->user_main->uloz([
           'email' => $user_main_data->new_email,
@@ -243,27 +253,38 @@ class UserLogPresenter extends BasePresenter
   }
 
   /*********** signal processing ***********/
-  function confirmedDelete($id, $nazov)
+  /**
+   * OPRAVA 2026-11-23: ConfirmationDialog volá handler s jedným poľom parametrov (predtým ($id, $nazov) -> ArgumentCountError).
+   * Zmazať sa dá len vlastný účet (predtým IDOR – ľubovoľné id), $this->context v Nette 3 neexistuje,
+   * profil sa hľadá cez user_main.id_user_profiles (user_profiles nemá stĺpec id_user_main)
+   * a user_main sa už neopravuje podľa id profilu. */
+  function confirmedDelete(array $params)
   {
     if (!$this->nastavenie['user_view_fields']['delete']) {
       $this->flashRedirect("User:", $this->texty_presentera->translate('base_nie_je_opravnenie1'), "danger");
       return;
     }
-    $path = $this->context->parameters['wwwDir'] . "/files/" . $id;
+    $id = (int)($params['id'] ?? 0);
+    $nazov = (string)($params['nazov'] ?? '');
+    if ($this->uzivatel === null || $id !== (int)$this->uzivatel->id) {
+      $this->flashRedirect("UserLog:", $this->texty_presentera->translate('base_nie_je_opravnenie1'), "danger");
+      return;
+    }
+    $path = $this->nastavenie['wwwDir'] . "/" . $this->nastavenie['dir_to_user'] . $id;
     if (is_dir($path)) { //Vymazanie adresaru s avatarom
-      foreach (glob("$path*.{jpg,jpeg,gif,png}", GLOB_BRACE) as $file) {
+      foreach (glob("$path/*.{jpg,jpeg,gif,png}", GLOB_BRACE) as $file) {
         @unlink($file);
       }
-      rmdir($path);
+      @rmdir($path);
     }
-    $uzivatel_id_up = $this->user_profiles->findOneBy(['id_user_main' => $id])->id;
+    $uzivatel_id_up = $this->uzivatel->id_user_profiles;
     try {
-      $this->getUser()->logout();
-      $this->user_profiles->delUser($uzivatel_id_up);
-      $this->user_main->oprav($uzivatel_id_up, ['id_user_profiles' => 1]);
-      $this->user_profiles->zmaz($uzivatel_id_up);
+      $this->getUser()->logout(TRUE);
+      $this->connection_cleanup($id);
       $this->user_main->zmaz($id);
-
+      if ($uzivatel_id_up !== null) {
+        $this->user_profiles->zmaz($uzivatel_id_up);
+      }
       $this->flashMessage(sprintf($this->texty_presentera->translate('delete_user_ok'), $nazov), 'success');
     } catch (Exception $e) {
       $this->flashMessage($this->texty_presentera->translate('delete_user_err') . $e->getMessage(), 'danger');
@@ -271,5 +292,11 @@ class UserLogPresenter extends BasePresenter
     if (!$this->isAjax()) {
       $this->redirect('User:');
     }
+  }
+
+  /** OPRAVA 2026-11-23: odstránenie záznamov viazaných na užívateľa pred jeho zmazaním */
+  private function connection_cleanup(int $id_user_main): void
+  {
+    $this->user_profiles->delUser($id_user_main);
   }
 }

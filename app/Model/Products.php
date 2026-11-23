@@ -21,6 +21,9 @@ class Products extends Table
 	/** @var string */
 	protected $tableName = 'products';
 
+	/** OPRAVA 2026-11-23: stĺpce, ktoré je možné meniť cez API (actionUpdate) */
+	public const EDITABLE_COLUMNS = ['name', 'description', 'price', 'ks', 'id_products_status'];
+
 	/** @var string relativny adresar k produktom */
 	private $dir_to_products;
 
@@ -71,6 +74,10 @@ class Products extends Table
 		$image_name = $this->dir_to_products . $finalFileName . "." . $ext;
 		$thumb_name = $this->dir_to_products . 'tb_' . $finalFileName . "." . $ext;
 
+		// OPRAVA 2026-11-23: produkt musí byť obrázok – inak by Image::fromFile() vyhodil výnimku a súbor ostal na disku
+		if (!$file->isImage()) {
+			return 0;
+		}
 		$file->move($image_name);
 		$image = Utils\Image::fromFile($image_name);
 		$products_settings = $params['products_settings'];
@@ -97,7 +104,7 @@ class Products extends Table
 			'thumb_file' => $thumb_name,
 		]));
 
-		return $saved !== FALSE ? $saved->id : 0;
+		return $saved instanceof Nette\Database\Table\ActiveRow ? $saved->id : 0; // OPRAVA 2026-11-23: insert() vracia ActiveRow|int|bool
 	}
 
 	/**

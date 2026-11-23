@@ -55,11 +55,10 @@ class LangPresenter extends BasePresenter
 	public function actionGetTexts(): void
 	{
 		/* from POST: */
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$values = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON (predtým Undefined array key)
 
-		//dumpe($values);
 		$out = [];
-		if ($values['texts'] !== null) {
+		if (is_array($values['texts'] ?? null)) {
 			foreach ($values['texts'] as $v) {
 				$out[$v] = $this->texts->translate($v);
 			}
@@ -71,37 +70,8 @@ class LangPresenter extends BasePresenter
 		}*/
 	}
 
-	/** 
-	 * Oprava produktu v DB 
-	 * @param int $id Id_hlavne_menu, ku ktorému ukladám produkt 
-	 * */
-	public function actionUpdate(int $id)
-	{
-		/* from POST: */
-		//$values = $this->getHttpRequest()->getPost();
-		$values = json_decode(file_get_contents("php://input"), true); // @help 1.)
-
-		//dumpe($values);
-
-		$this->slider->saveSlider($values, $id);
-		if ($this->isAjax()) {
-			$this->sendJson(['status' => 200, 'data' => 'OK']);
-		} else {
-			$this->redirect(':Admin:Slider:');
-		}
-	}
-
-	/**
-	 * Uloženie zmeny v poradí submenu */
-	public function actionSaveOrder(?int $id = null): void
-	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
-
-		//dumpe($_post['items']);
-		$this->sendJson([
-			'result' => $this->slider->saveOrder($_post['items']) ? 'OK' : 'ERR'
-		]);
-	}
+	// OPRAVA 2026-11-23: odstránené akcie actionUpdate() a actionSaveOrder() – boli skopírované zo SliderPresenter
+	// a používali neexistujúcu vlastnosť $this->slider (fatal error). Rovnaké akcie sú v Api SliderPresenter.
 
 	public function actionGetAkcLangs(): void
 	{

@@ -43,7 +43,6 @@ const autoComplete = () => {
 	if (searchquery.value.length > 2) {
 		MainService.getSearch(props.inputname, searchquery.value)
 			.then(response => {
-				//console.log(response);
 				results.value = [];
 				response.data.forEach(cl => results.value.push(cl))
 				isSearching.value = false 
@@ -93,7 +92,6 @@ const onEnter = () => {
 const elementRef = ref(null);
 
 const handleClickOutside = (evt) => {
-	//console.log(evt);
 	
 	if (elementRef.value && !elementRef.value.contains(evt.target)) {
 		isOpen.value = false;

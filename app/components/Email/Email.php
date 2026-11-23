@@ -62,9 +62,12 @@ class EmailControl extends Nette\Application\UI\Control
   public function nastav(string $template, int $from, int $id_user_roles): EmailControl
   {
     $this->template = $template;
-    $this->from = $this->user_main->find($from)->email;
+    // OPRAVA 2026-11-23: null-safe odosielateľ (fallback admin email) a nová správa pri každom volaní
+    // (služba je zdieľaná a príjemcovia sa predtým kumulovali v tom istom $this->mail)
+    $this->from = $this->user_main->find($from)?->email ?? $this->admin_email;
+    $this->mail = new Nette\Mail\Message;
     $this->email_list = $this->user_main->emailUsersListStr($id_user_roles);
-    foreach (explode(",", $this->email_list) as $c) {
+    foreach (array_filter(array_map('trim', explode(",", $this->email_list))) as $c) {
       $this->mail->addTo(trim($c));
     }
     return $this;
@@ -110,7 +113,8 @@ class EmailControl extends Nette\Application\UI\Control
     $html_body = $template != null ? $_templ->renderToString($template, $params) : ($text != null ? $text : "");
 
     $mail = new Nette\Mail\Message;
-    $mail->setFrom($this->site_name . ' <' .  $this->user_main->find($from)->email . '>')
+    // OPRAVA 2026-11-23: null-safe odosielateľ (fallback admin email)
+    $mail->setFrom($this->site_name . ' <' .  ($this->user_main->find($from)?->email ?? $this->admin_email) . '>')
       ->addTo($to)
       ->setSubject($this->site_name . ": " . $subjekt)
       ->setHtmlBody($html_body);
@@ -133,10 +137,11 @@ class EmailControl extends Nette\Application\UI\Control
   public function sendAdminMail(string $subject, string $text): void
   {
     $mail = new Nette\Mail\Message;
+    // OPRAVA 2026-11-23: text (obsahuje aj vstup od užívateľa) sa escapuje – predtým HTML injection v admin emaile
     $mail->setFrom($this->site_name . ' <' .  $this->from . '>')
       ->addTo($this->admin_email)
       ->setSubject($this->site_name . ": " . $subject)
-      ->setHtmlBody($text);
+      ->setHtmlBody(nl2br(htmlspecialchars($text, ENT_QUOTES | ENT_HTML5, 'UTF-8')));
     try {
       if ($this->host_url->host != "localhost") {
         $sendmail = new Nette\Mail\SendmailMailer;

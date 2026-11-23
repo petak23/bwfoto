@@ -37,19 +37,20 @@ class NewsKeyControl extends UI\Control {
   
   /** Generuje news_key a uloží k danému uzivatelovi */
   public function Generate() {
-    $this->user_profiles->find($this->user_identity->id_user_profiles)
-                        ->update(['news_key'=>$this->passwords->hash($this->user_identity->email."news=>A"), 'news'=>"A"]);
+    $this->user_profiles->find((int)$this->user_identity->id_user_profiles) // OPRAVA 2026-11-23: null-safe
+                        ?->update(['news_key'=>$this->passwords->hash($this->user_identity->email."news=>A"), 'news'=>"A"]);
   }
   
   /** Vymaze news_key konkretneho uzivatela */
   public function Delete() {
-    $this->user_profiles->find($this->user_identity->id_user_profiles)->update(['news_key'=>NULL, 'news'=>"N"]);
+    $this->user_profiles->find((int)$this->user_identity->id_user_profiles)?->update(['news_key'=>NULL, 'news'=>"N"]); // OPRAVA 2026-11-23: null-safe
   }
   
   /**
    * Rozhodne co urobit
    * @param string $news Volba posielania novinky */
-  public function Spracuj($news) {
+  // OPRAVA 2026-11-23: typ parametra string ("A" = zapnúť novinky, inak vypnúť)
+  public function Spracuj(string $news) {
     if ($news == "A") {
       $this->Generate();
     } else {

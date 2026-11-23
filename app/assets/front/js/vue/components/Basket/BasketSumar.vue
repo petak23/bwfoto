@@ -32,8 +32,6 @@ const su = ref(false)	// Súhlas na spracovanie údajov
 const getFromSession = () => {
 	product.value = storeB.getProductsFromSession()
 	final_price.value = storeB.getFinalPrice()
-	//console.log(product.value)
-	//console.log(final_price.value)
 	if (final_price.value > 0) {
 		adress.value = storeB.getAddressFromSession() 
 		shipping.value = storeB.getShipingFromSession() 

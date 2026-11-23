@@ -5,8 +5,6 @@ import MainArticleView from '../views/MainArticleView.vue'
 import ProductsLikeView from '../views/ProductsLikeView.vue'
 import BasketView from '../views/BasketView.vue'
 import UserView from '../views/UserView.vue'
-import { useMainStore } from '../store/main'
-import { useFlashStore } from '../../../../components/FlashMessages/store/flash'
 
 const routes = [
 	{
@@ -73,9 +71,6 @@ const router = createRouter({
 	routes
 })
 
-router.beforeEach((to) => {
-	const store = useMainStore()
-	const storeF = useFlashStore()
-})
+// OPRAVA 2026-11-23: odstránený prázdny router.beforeEach() s nepoužitými premennými
 
 export default router

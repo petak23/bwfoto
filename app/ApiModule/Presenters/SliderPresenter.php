@@ -66,9 +66,11 @@ class SliderPresenter extends BasePresenter
   {
     /* from POST: */
     //$values = $this->getHttpRequest()->getPost();
-    $values = json_decode(file_get_contents("php://input"), true); // @help 1.)
-
-    //dumpe($values);
+    // OPRAVA 2026-11-23: bezpečné načítanie JSON, len povolené stĺpce (predtým mass-assignment), kontrola existencie
+    $values = array_intersect_key($this->getJsonInput(), array_flip(['nadpis', 'popis', 'zobrazenie', 'id_hlavne_menu'])); // @help 1.)
+    if (!count($values) || $this->slider->find($id) === null) {
+      $this->sendJson(['status' => 404, 'data' => null]);
+    }
 
     $this->slider->repair($id, $values);
     if ($this->isAjax()) {
@@ -82,11 +84,9 @@ class SliderPresenter extends BasePresenter
    * Uloženie zmeny v poradí submenu */
   public function actionSaveOrder(?int $id = null): void
   {
-    $_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
-
-    //dumpe($_post['items']);
+    $_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
     $this->sendJson([
-      'result' => $this->slider->saveOrder($_post['items']) ? 'OK' : 'ERR'
+      'result' => is_array($_post['items'] ?? null) && $this->slider->saveOrder($_post['items']) ? 'OK' : 'ERR'
     ]);
   }
 }

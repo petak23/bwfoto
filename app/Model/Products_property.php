@@ -51,10 +51,13 @@ class Products_property extends Table
 	public function saveProductProps(array $values): array
 	{
 
+		// OPRAVA 2026-11-23: chýbajúce kľúče v JSON (predtým count(null)/in_array(.., null) -> TypeError)
+		$values['id_products_property'] = is_array($values['id_products_property'] ?? null) ? $values['id_products_property'] : [];
+		$values['id_new_property'] = is_array($values['id_new_property'] ?? null) ? $values['id_new_property'] : [];
 		$pr = $this->findBy(['id_products' => $values['id_products']]);
 		foreach ($pr as $v) {
 			if (!in_array($v->id, $values['id_products_property']))
-				$this->find($v->id)->delete();
+				$v->delete();
 		}
 		if (count($values['id_new_property'])) {
 			$new = [];
@@ -67,6 +70,6 @@ class Products_property extends Table
 			$this->pridaj($new);
 		}
 
-		return $this->getProperties($values['id_products'], $values['price']);
+		return $this->getProperties((int)$values['id_products'], (float)($values['price'] ?? 0));
 	}
 }

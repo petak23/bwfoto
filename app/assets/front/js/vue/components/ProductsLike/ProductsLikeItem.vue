@@ -49,7 +49,6 @@ const delMe = () => {
 }
 
 const basketInsert = () => {
-	console.log(this.product)
 	emit("basket-insert", [{
 		id_product: product.value.id,
 		product: product.value,

@@ -42,9 +42,7 @@ const getAllNakupStatus = () => {
 }
 
 const changeNakupStatus = (event) => { // https://masteringjs.io/tutorials/vue/select-onchange
-	//console.log(event.target.value);
 	new_status.value = parseInt(event.target.value)
-	//console.log(new_status.value);
 }
 
 const reset = () => {
@@ -57,7 +55,6 @@ const handleOk = async () => {
 	if (new_status.value > 0 && actual.value.id_nakup_status != new_status.value) {
 		await MainService.changeNakupStatus(actual.value.id, new_status.value)
 			.then(response => {
-				//console.log(response.data)
 				my_nakup.value[actual_id.value].id_nakup_status = response.data.new_status
 				my_nakup.value[actual_id.value].status = nakup_status.value[response.data.new_status]
 				reset()
@@ -70,7 +67,6 @@ const handleOk = async () => {
 				console.error(error)
 			})
 	} else {
-		console.log("Nič nerob...");
 	}
 	viewDetailModal.value = false
 }
@@ -78,7 +74,6 @@ const handleOk = async () => {
 onMounted(() => {
 	MainService.getLastNakup()
 	.then(response => {
-		//console.log(response.data)
 		my_nakup.value = response.data
 	})
 	.catch((error) => {

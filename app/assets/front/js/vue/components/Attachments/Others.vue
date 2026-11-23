@@ -22,7 +22,6 @@ const files = ref(null)
 const getAttachments = () => {
 	MainService.getVisibleAttachments(store.article.id_hlavne_menu, "others")
 		.then(response => {
-			//console.log(response.data.length)
 			files.value = response.data.length > 0 ? response.data : null
 		})
 		.catch((error) => {

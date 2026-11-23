@@ -103,18 +103,20 @@
 					</span>
 				</td>
 				<td class="text-center align-middle">
-					<div n:class="$u->user_profile->news == 'A' ? vklad : vyber">{$u->user_profile->news}</div>
+					{* OPRAVA 2026-11-23: relácia sa volá user_profiles (predtým user_profile -> chyba) *}
+					<div n:class="$u->user_profiles?->news == 'A' ? vklad : vyber">{$u->user_profiles?->news}</div>
 				</td>
 				<td class="align-middle" n:if="$user->isInRole('admin')">
 					<a n:href="User:edit $u->id" title="Edituj užívateľa" class="btn btn-sm btn-default btn-secondary">
 						<span class="fa fa-pencil-alt"></span>
 					</a>
-					<a  n:href="confirmedDeleteUser! $u->id" 
-							title="Zmazať užívateľa" 
-							data-datagrid-confirm="Naozaj chceš zmazať užívateľa: '{$u->name}'?"
-							class="btn btn-sm btn-danger">
-						<span class="fa fa-trash-alt"></span>
-					</a>
+					{* OPRAVA 2026-11-23: mazanie cez POST formulár (signál vyžaduje POST z rovnakého pôvodu – ochrana pred CSRF) *}
+					<form method="post" n:attr="action: $control->link('confirmedDeleteUser!', $u->id)" class="d-inline"
+							onsubmit="return confirm({="Naozaj chceš zmazať užívateľa: '" . $u->name . "'?"});">
+						<button type="submit" title="Zmazať užívateľa" class="btn btn-sm btn-danger">
+							<span class="fa fa-trash-alt"></span>
+						</button>
+					</form>
 				</td>
 			</tr>
 		</tbody>

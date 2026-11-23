@@ -33,6 +33,8 @@ abstract class BasePresenter extends UI\Presenter
 	public $admin_menu;
 	/** @var DbTable\Hlavne_menu @inject */
 	public $hlavne_menu;
+	/** @var DbTable\Hlavne_menu_lang @inject OPRAVA 2026-11-23: používa sa vo filtroch menu_mutacia_* (predtým nebol injektovaný) */
+	public $hlavne_menu_lang;
 	/** @var DbTable\Lang @inject*/
 	public $lang;
 	/** @var DbTable\User_main @inject */
@@ -94,10 +96,11 @@ abstract class BasePresenter extends UI\Presenter
 	/** Aktuálna aktívna položka admin. menu */
 	public $admin_menu_active;
 
+	// OPRAVA 2026-11-23: 'private' -> 'protected' – vlastnosti sa používajú v potomkoch (Article, Menu, Homepage, Slider)
 	/** @var string */
-	private $dir_to_menu = '';
+	protected $dir_to_menu = '';
 	/** @var string */
-	private $dir_to_images = '';
+	protected $dir_to_images = '';
 
 	public function __construct(string $dir_to_menu, string $dir_to_images)
 	{
@@ -113,16 +116,21 @@ abstract class BasePresenter extends UI\Presenter
 		// Sprava uzivatela
 		$user = $this->getUser(); //Nacitanie uzivatela
 		// Kontrola prihlasenia a nacitania urovne registracie
-		$this->id_reg = ($user->isLoggedIn()) ? $this->user_main->getUser($user->id)->id_user_roles : 0;
+		// OPRAVA 2026-11-23: ak bol prihlásený užívateľ medzičasom zmazaný, getUser() vracia null -> odhlásenie
+		$um = $user->isLoggedIn() ? $this->user_main->getUser((int)$user->id) : null;
+		if ($user->isLoggedIn() && $um === null) {
+			$user->logout(true);
+		}
+		$this->id_reg = $um !== null ? $um->id_user_roles : 0;
 		// Kontrola prihlasenia
 		if ($user->isLoggedIn()) { //Prihlaseny uzivatel
-			if (!$user->isAllowed($this->getName(), $this->action)) { //Kontrola ACL
+			if (!$this->isAllowedSafe($this->getName(), $this->action)) { //Kontrola ACL  (OPRAVA 2026-11-23: bez výnimky pre neexistujúci zdroj)
 				$this->flashRedirect('Homepage:', 'Na požadovanú akciu nemáte dostatočné oprávnenie! Ide o:' . $this->getName() . ':' . $this->action, 'danger');
 			}
 		} else { //Neprihlaseny
 			$ur = $user->getLogoutReason();
 			if ($ur === Nette\Security\UserStorage::LOGOUT_INACTIVITY) {
-				$backlink = $this->getApplication()->storeRequest();
+				$backlink = $this->storeRequest(); // OPRAVA 2026-11-23: Application nemá storeRequest(), je v Presenter
 				$this->flashRedirect([':Front:User:', ['backlink' => $backlink]], 'Boli ste príliš dlho neaktívny a preto ste boli odhlásený! Prosím, prihláste sa znovu.', 'danger');
 			} elseif ($ur === Nette\Security\UserStorage::LOGOUT_MANUAL) {
 				$this->flashRedirect(':Front:User:', 'Nemáte dostatočné oprávnenie na danú operáciu, pretože ste sa odhlásili!', 'warning');
@@ -221,17 +229,18 @@ abstract class BasePresenter extends UI\Presenter
 			return isset($row->absolutna) ? $row->absolutna : (isset($row->spec_nazov) ? $servise->link($row->druh->presenter . ':default', $row->spec_nazov)
 				: $servise->link($row->druh->presenter . ':default'));
 		});
+		// OPRAVA 2026-11-23: findOneBy() vracia null (nie FALSE) a stĺpec 'nazov' neexistuje (je 'menu_name')
 		$this->template->addFilter('menu_mutacia_nazov', function ($id) use ($servise) {
 			$pom = $servise->hlavne_menu_lang->findOneBy(['id_hlavne_menu' => $id, 'id_lang' => $servise->language_id]);
-			return $pom !== FALSE ? $pom->nazov : $id;
+			return $pom !== null ? $pom->menu_name : $id;
 		});
 		$this->template->addFilter('menu_mutacia_title', function ($id) use ($servise) {
 			$pom = $servise->hlavne_menu_lang->findOneBy(['id_hlavne_menu' => $id, 'id_lang' => $servise->language_id]);
-			return $pom !== FALSE ? ((isset($pom->view_name) && strlen($pom->view_name)) ? $pom->view_name : $pom->menu_name) : $id;
+			return $pom !== null ? ((isset($pom->view_name) && strlen($pom->view_name)) ? $pom->view_name : $pom->menu_name) : $id;
 		});
 		$this->template->addFilter('menu_mutacia_h1part2', function ($id) use ($servise) {
 			$pom = $servise->hlavne_menu_lang->findOneBy(['id_hlavne_menu' => $id, 'id_lang' => $servise->language_id]);
-			return $pom !== FALSE ? $pom->h1part2 : $id;
+			return $pom !== null ? $pom->h1part2 : $id;
 		});
 		$this->template->addFilter('to_json', function ($value) {
 			return Json::encode($value);
@@ -277,12 +286,24 @@ abstract class BasePresenter extends UI\Presenter
 	 * Zostavenie otázky pre ConfDialog s parametrom */
 	public function questionDelete(PeterVojtech\Confirm\ConfirmationDialog $dialog, array $params): string
 	{
-		$dialog->getQuestionPrototype();
+		// OPRAVA 2026-11-23: odstránené zbytočné volanie $dialog->getQuestionPrototype()
 		return sprintf(
 			"Naozaj chceš zmazať %s '%s'?",
 			isset($params['zdroj_na_zmazanie']) ? $params['zdroj_na_zmazanie'] : "položku",
 			isset($params['nazov']) ? $params['nazov'] : ''
 		);
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Bezpečná kontrola ACL – ak zdroj v ACL neexistuje, vráti false
+	 * namiesto vyhodenia Nette\InvalidStateException. */
+	public function isAllowedSafe(string $resource, ?string $privilege = null): bool
+	{
+		$acl = $this->getUser()->getAuthorizator();
+		if ($acl instanceof Nette\Security\Permission && !$acl->hasResource($resource)) {
+			return false;
+		}
+		return $this->getUser()->isAllowed($resource, $privilege);
 	}
 
 	/** 

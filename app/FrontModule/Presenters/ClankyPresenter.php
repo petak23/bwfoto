@@ -44,14 +44,7 @@ class ClankyPresenter extends BasePresenter
 	 * @param string $kotva */
 	public function actionDefault(int $id = 0, string $kotva = "")
 	{
-		// Vsuvka pre presmerovanie ak nemam ziadnu aktualitu
-		if (
-			in_array("aktualne", $this->clanok_komponenty->getKomponentyName($id)) &&  //Mam k clanku priradenu komponentu aktualne
-			isset($this["aktualne"]) &&                                                //Mam je vytvorenu
-			is_array($re = $this["aktualne"]->getPresmerovanie())
-		) {                   //Je nastavene presmerovanie
-			$this->flashRedirect(['Clanky:', $re['id']], $re['txt'], 'info');
-		}
+		// OPRAVA 2026-11-23: odstránená vsuvka pre komponent 'aktualne' – komponent vo Front module neexistuje (mŕtvy kód)
 
 		$this->kotva = $kotva;
 
@@ -104,14 +97,5 @@ class ClankyPresenter extends BasePresenter
 		$this->getHttpResponse()->setCode(\Nette\Http\IResponse::S404_NotFound);
 	}
 
-	/** 
-	 * Komponenta pre komentare k clanku */
-	public function createComponentKomentar(): Multiplier
-	{
-		return new Multiplier(function ($id_hlavne_menu) {
-			$komentar = $this->komentarControlFactory->create();
-			$komentar->setParametre($id_hlavne_menu);
-			return $komentar;
-		});
-	}
+	// OPRAVA 2026-11-23: odstránený createComponentKomentar() – používal neexistujúcu vlastnosť $this->komentarControlFactory
 }

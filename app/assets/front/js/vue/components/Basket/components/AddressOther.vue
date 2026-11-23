@@ -12,7 +12,6 @@ const isFormValid = ref(false)
 const emit = defineEmits(['formOtherValid'])
 
 watch(() => storeB.basketAddress.adress2, () => {
-	//console.log(isFormValid)
 	
 	emit('formOtherValid', isFormValid.value)
 })
@@ -20,7 +19,6 @@ watch(() => storeB.basketAddress.adress2, () => {
 const saveIncomingData = (data) => { 
 	isFormValid.value = data.formValid
 	storeB.basketAddress.adress2 = {...storeB.basketAddress.adress2, ...data.values}
-	//console.log('saveIncomingData-other',data.values, storeB.basketAddress.adress2)
 	
 	emit('formOtherValid', isFormValid.value)
 }

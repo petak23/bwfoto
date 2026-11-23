@@ -25,7 +25,7 @@ class KontaktControl extends Control
    * @param DbTable\Clanok_komponenty $clanok_komponenty */
   public function __construct(DbTable\Clanok_komponenty $clanok_komponenty)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->clanok_komponenty = $clanok_komponenty;
   }
 
@@ -39,13 +39,15 @@ class KontaktControl extends Control
   /** Signal pre odstranenie komponenty */
   public function handleDelete()
   {
-    $this->clanok_komponenty->findOneBy(["spec_nazov" => "kontakt"])->delete();
+    // OPRAVA 2026-11-23: maže sa komponent 'kontakt' aktuálneho článku (predtým prvý v celej DB), null-safe
+    $id_hm = (int)$this->presenter->getParameter('id');
+    $this->clanok_komponenty->findOneBy(["spec_nazov" => "kontakt", "id_hlavne_menu" => $id_hm])?->delete();
     $pthis = $this->presenter;
     $pthis->flashMessage("Kontaktný formulár bol odstránený!", 'success');
     if (!$pthis->isAjax()) {
       $this->presenter->redirect('this');
     } else {
-      $this->invalidateControl();
+      $this->redrawControl(); // OPRAVA 2026-11-23: invalidateControl() v Nette 3 neexistuje
     }
   }
 }

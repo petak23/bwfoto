@@ -110,8 +110,11 @@ class Hlavne_menu_lang extends Table
 	{
 		$ulozenie = 0;
 		foreach ($jazyky as $j) {
+			// OPRAVA 2026-11-23: $ut sa nenulovalo medzi jazykmi -> existujúcemu jazyku sa prepísalo
+			// id_lang a id_hlavne_menu hodnotami predchádzajúceho (novo pridaného) jazyka
+			$ut = [];
 			foreach (["menu_name", "h1part2", "view_name"] as $f) {
-				$new = $values->{$j->skratka . "_" . $f};
+				$new = (string)($values->{$j->skratka . "_" . $f} ?? '');
 				$ut[$f] = strlen($new) ? $new : NULL;
 			}
 			$hlid = $values->{$j->skratka . "_id"};
@@ -130,12 +133,16 @@ class Hlavne_menu_lang extends Table
 	 * Ulozi texty nadpisov pre daný jazyk */
 	public function h1Save(int $id, array $values): bool
 	{
+		// OPRAVA 2026-11-23: kontrola existencie záznamu (predtým null->id_hlavne_menu)
+		$_tmp = $this->find($id);
+		if ($_tmp === null) {
+			return false;
+		}
 		if (isset($values['template'])) {
-			$_tmp = $this->find($id);
-			$this->hlavne_menu->get($_tmp->id_hlavne_menu)->update(['id_hlavne_menu_template' => $values['template']]);
+			$this->hlavne_menu->get($_tmp->id_hlavne_menu)?->update(['id_hlavne_menu_template' => (int)$values['template']]);
 			unset($values['template']);
 		}
-		return (bool)$this->uloz($values, $id);
+		return count($values) ? (bool)$this->uloz($values, $id) : true;
 	}
 
 	/**
@@ -149,8 +156,9 @@ class Hlavne_menu_lang extends Table
 
 	public function saveText(int $id_hlavne_menu, int $id_lang, $text): bool
 	{
-		return $this->findOneBy(['id_hlavne_menu' => $id_hlavne_menu, 'id_lang' => $id_lang])
-			->update(['text_c' => $text]);
+		// OPRAVA 2026-11-23: update() na null, ak preklad neexistuje
+		$row = $this->findOneBy(['id_hlavne_menu' => $id_hlavne_menu, 'id_lang' => $id_lang]);
+		return $row !== null ? $row->update(['text_c' => $text]) : false;
 	}
 
 	/** 
@@ -218,6 +226,8 @@ class Hlavne_menu_lang extends Table
 /**
  * Exception for a unique constraint violation.
  */
-class ArticleMainMenuException extends Nette\Database\ConstraintViolationException
+// OPRAVA 2026-11-23: predok zmenený z ConstraintViolationException (nesúvisí s DB obmedzeniami) na \RuntimeException.
+// Pozn.: \RuntimeException zachová správanie catch blokov, ktoré chytajú presne ArticleMainMenuException.
+class ArticleMainMenuException extends \RuntimeException
 {
 }

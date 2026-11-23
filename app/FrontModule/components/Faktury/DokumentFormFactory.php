@@ -108,7 +108,7 @@ class DokumentFormFactory
   private function _uploadPriloha(\Nette\Utils\ArrayHash $values): array
   {
     $pr = $this->faktury->find($values['id']); //Zmazanie starej prílohy
-    if ($pr !== FALSE && is_file($this->filesDir . "/" . $pr->subor)) {
+    if ($pr !== null && /* OPRAVA 2026-11-23: find() vracia null */ is_file($this->filesDir . "/" . $pr->subor)) {
       unlink($this->wwwDir . "/" . $this->filesDir . "/" . $pr->subor);
     }
     $fileName = $values['subor']->getSanitizedName();

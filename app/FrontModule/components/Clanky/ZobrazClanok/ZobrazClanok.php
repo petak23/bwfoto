@@ -86,7 +86,7 @@ class ZobrazClanokControl extends Control
   /** Otestovanie názvu a existencie suboru template a jeho nastavenie */
   private function _testTemplate()
   {
-    $pt = $this->zobraz_clanok !== FALSE ? $this->zobraz_clanok->hlavne_menu->hlavne_menu_template->name : FALSE;
+    $pt = $this->zobraz_clanok !== null ? $this->zobraz_clanok->hlavne_menu->hlavne_menu_template->name : FALSE; // OPRAVA 2026-11-23: null
     if ($pt && strlen($pt)) {
       if (is_file(__DIR__ . "/ZobrazClanok_" . $pt . ".latte")) {
         $this->parentTemplate = "ZobrazClanok_" . $pt . ".latte";
@@ -117,11 +117,12 @@ class ZobrazClanokControl extends Control
     $this->template->addFilter('obr_v_txt', function ($text) use ($servise) {
       $serv = $servise->presenter;
       $vysledok = '';
-      $cesta = 'http://' . $serv->nazov_stranky . "/";
-      foreach (explode("#", $text) as $k => $cast) {
+      // OPRAVA 2026-11-23: relatívna cesta podľa basePath (predtým natvrdo http:// -> mixed content na HTTPS)
+      $cesta = $serv->template->basePath . "/";
+      foreach (explode("#", (string)$text) as $k => $cast) {
         if (substr($cast, 0, 2) == "I-") {
           $obr = $serv->dokumenty->find((int)substr($cast, 2));
-          if ($obr !== FALSE) {
+          if ($obr !== null) { // OPRAVA 2026-11-23: find() vracia null (nie FALSE) -> zmazaný dokument zhodil stránku
             $img = Html::el('img')->src($cesta . $obr->thumb_file)->alt($obr->name)->class('jslghtbx-thmb noajax')
               ->data('jslghtbx', $cesta . $obr->main_file)->data('ajax', 'false')->data('jslghtbx-group', "group_text");
             $cast = Html::el('div')->class('img-in-text')->setHtml($img . "<br/>" . $obr->name);
@@ -135,11 +136,11 @@ class ZobrazClanokControl extends Control
       $rozloz = explode("#", $text);
       $serv = $servise->presenter;
       $vysledok = '';
-      $cesta = 'http://' . $serv->nazov_stranky . "/";
+      $cesta = $serv->template->basePath . "/"; // OPRAVA 2026-11-23: bez natvrdo http://
       foreach ($rozloz as $k => $cast) {
         if (substr($cast, 0, 2) == "I-") {
           $obr = $serv->dokumenty->find((int)substr($cast, 2));
-          if ($obr !== FALSE) {
+          if ($obr !== null) { // OPRAVA 2026-11-23: find() vracia null (nie FALSE) -> zmazaný dokument zhodil stránku
             $cast = Html::el('img')->src($cesta . $obr->main_file)->alt($obr->name)->class('img-center img-responsive');
           }
         }
@@ -152,7 +153,7 @@ class ZobrazClanokControl extends Control
       $vysledok = $text;
       if (count($rozloz) > 1) {    //Ak som nasiel znacku
         $vysledok = $rozloz[0];
-        $vysledok .= Html::el('a class="cely_clanok"')->href("#")->title("Zobrazenie celého článku")->setHtml('&gt;&gt;&gt; ' . $servise->texts->trText("viac"));
+        $vysledok .= Html::el('a class="cely_clanok"')->href("#")->title("Zobrazenie celého článku")->setHtml('&gt;&gt;&gt; ' . $servise->texts->translate("base_viac") /* OPRAVA 2026-11-23: trText() je deprecated, kľúč je base_viac */);
         $vysledok .= Html::el('span class="ostatok"')->setHtml($rozloz[1]);
       }
       return $vysledok;
@@ -162,7 +163,7 @@ class ZobrazClanokControl extends Control
       $vysledok = $text;
       if (count($rozloz) > 1) {    //Ak som nasiel znacku
         $vysledok = $rozloz[0];
-        $vysledok .= Html::el('a class="cely_clanok"')->href("#")->title("Zobrazenie celého článku")->setHtml('&gt;&gt;&gt; ' . $servise->texts->trText("viac"));
+        $vysledok .= Html::el('a class="cely_clanok"')->href("#")->title("Zobrazenie celého článku")->setHtml('&gt;&gt;&gt; ' . $servise->texts->translate("base_viac") /* OPRAVA 2026-11-23: trText() je deprecated, kľúč je base_viac */);
         $vysledok .= Html::el('span class="ostatok"')->setHtml($rozloz[1]);
       }
       return $vysledok;

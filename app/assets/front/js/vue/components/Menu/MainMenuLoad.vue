@@ -88,7 +88,6 @@ const getArticle = () => {
 }
 
 watch(() => props.id_hlavne_menu_lang, (newIdHlavneMenuLang) => {
-	//console.log(newIdHlavneMenuLang)
 	store.main_menu_active = newIdHlavneMenuLang
 	store.main_menu_changed = true
 	//getArticle()

@@ -22,7 +22,6 @@ const id = ref(0)
 const getAttachments = () => {
 	MainService.getVisibleAttachments(store.article.id_hlavne_menu, "audios")
 		.then(response => {
-			//console.log(response.data.length)
 			audios.value = response.data.length > 0 ? response.data : null
 		})
 		.catch((error) => {

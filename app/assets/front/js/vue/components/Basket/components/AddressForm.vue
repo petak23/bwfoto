@@ -72,7 +72,6 @@ const emit = defineEmits(['saveData'])
 
 const sendData = (mes) => {
 	//let data = {formValid: isFormValid.value, values: valuesFields}
-	//console.log(data, mes)
 	
 	emit('saveData', {formValid: isFormValid.value, values: valuesFields.value})
 }

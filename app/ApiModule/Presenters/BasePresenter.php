@@ -9,7 +9,9 @@ use Language_support;
 use Nette\Application\UI\Presenter;
 use Nette\Http;
 use Nette\Http\IResponse;
+use Nette\Security\Permission;
 use PeterVojtech\Email;
+use Tracy\Debugger;
 
 /**
  * Zakladny presenter pre vsetky presentery v module API
@@ -102,19 +104,20 @@ abstract class BasePresenter extends Presenter
 		// Rozlíšenie prostredia podľa hostname
 		$isLocalhost = in_array($httpRequest->getUrl()->getHost(), ['localhost', '127.0.0.1'], true);
 
+		// OPRAVA 2026-11-23: Origin nikdy neobsahuje cestu (bolo 'https://test.bwfoto.sk/api').
+		// CORS hlavičky sa posielajú len pre povolený origin, pri nezhode sa neposiela nič.
 		$allowedOrigins = $isLocalhost
 				? ['http://localhost:5173']
-				: ['https://test.bwfoto.sk/api'];
+				: ['https://test.bwfoto.sk', 'https://bwfoto.sk', 'https://www.bwfoto.sk'];
 
 		$origin = $httpRequest->getHeader('Origin');
 		if ($origin && in_array($origin, $allowedOrigins, true)) {
 				$httpResponse->setHeader('Access-Control-Allow-Origin', $origin);
-		} else {
-				$httpResponse->setHeader('Access-Control-Allow-Origin', $allowedOrigins[0]);
+				$httpResponse->setHeader('Vary', 'Origin');
+				$httpResponse->setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+				$httpResponse->setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+				$httpResponse->setHeader('Access-Control-Allow-Credentials', 'true');
 		}
-		$httpResponse->setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-		$httpResponse->setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-		$httpResponse->setHeader('Access-Control-Allow-Credentials', 'true');
 
 		if ($httpRequest->getMethod() === 'OPTIONS') {
 				$httpResponse->setCode(IResponse::S204_NoContent); // 204 = no content
@@ -127,14 +130,16 @@ abstract class BasePresenter extends Presenter
 		$this->id_reg = ($user->isLoggedIn()) ? $user->getIdentity()->id_user_roles : 0;
 
 		// Kontrola ACL
-		if (!($user->isAllowed($this->getName(), $this->action))) {
-			$message = ($this->id_reg) ? 
+		// OPRAVA 2026-11-23: neexistujúci ACL zdroj už nevyhodí InvalidStateException (isAllowedSafe)
+		// a neoprávnený prístup sa namiesto emailu adminovi len zaloguje (ochrana pred zahltením schránky).
+		if (!$this->isAllowedSafe($this->getName(), $this->action)) {
+			$message = ($this->id_reg) ?
 				"Užívateľ: '" . $user->getIdentity()->name . "' požaduje vykonať akciu: '" : "Snaha o vykonanie akcie: ";
 			$message .= $this->getName() . ":" . $this->action . "', na ktorú NIEJE oprávnenie!";
-	
-			$this->myMailer->sendAdminMail("Akcia bez oprávnenia...", $message);
+
+			Debugger::log($message . " IP: " . $httpRequest->getRemoteAddress(), 'api-access');
 			$this->sendJson([
-				'status' => 401, 
+				'status' => 401,
 				'message' => "Name: " . $this->getName() . " | Action: -> ". $this->action ." <- NOT allowed!"
 			]);
 		}
@@ -150,7 +155,40 @@ abstract class BasePresenter extends Presenter
 		//Vypocet max. velkosti suboru pre upload
 		$ini_v = trim(ini_get("upload_max_filesize"));
 		$s = ['g'=> 1<<30, 'm' => 1<<20, 'k' => 1<<10];
-		$this->udaje_webu["upload_size"] = intval($ini_v) * ($s[strtolower(substr($ini_v,-1))] ?: 1);
+		// OPRAVA 2026-11-23: '?:' -> '??' (Undefined array key, ak je hodnota zadaná len číslom)
+		$this->udaje_webu["upload_size"] = intval($ini_v) * ($s[strtolower(substr($ini_v,-1))] ?? 1);
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Bezpečná kontrola ACL – ak zdroj v ACL neexistuje, vráti false
+	 * namiesto vyhodenia Nette\InvalidStateException. */
+	public function isAllowedSafe(string $resource, ?string $privilege = null): bool
+	{
+		$acl = $this->getUser()->getAuthorizator();
+		if ($acl instanceof Permission && !$acl->hasResource($resource)) {
+			return false;
+		}
+		return $this->getUser()->isAllowed($resource, $privilege);
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Načítanie JSON tela requestu. Pri neplatnom JSON vráti prázdne pole
+	 * (predtým json_decode() vracal null a nasledoval TypeError / Undefined array key). */
+	protected function getJsonInput(): array
+	{
+		$data = json_decode((string) file_get_contents("php://input"), true);
+		return is_array($data) ? $data : [];
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Odoslanie admin emailu, ktorého zlyhanie nezhodí API request. */
+	protected function sendAdminMailSafe(string $subject, string $text): void
+	{
+		try {
+			$this->myMailer->sendAdminMail($subject, $text);
+		} catch (\Nette\Mail\SendException $e) {
+			Debugger::log($e, 'mail');
+		}
 	}
 
 	/** 
@@ -162,14 +200,16 @@ abstract class BasePresenter extends Presenter
 		if ($this->user->isLoggedIn()) {
 			$user_i = $this->user->getIdentity();
 			$exported_fields = ['id', 'id_user_roles', 'name', 'email', 'avatar', 'last_ip'];
+			// OPRAVA 2026-11-23: ošetrenie chýbajúcich kľúčov a NULL hodnôt (prihlas_teraz, created, avatar)
 			foreach ($exported_fields as $k) {
-				$out['user'][$k] = $user_i->data[$k];
+				$out['user'][$k] = $user_i->data[$k] ?? null;
 			}
 			$um = $this->user_main->getUser($this->user->id);
-			$out['user']['prihlas_teraz'] = $um->user_profiles->prihlas_teraz->format('d.m.Y H:i:s');
-			$out['user']['user_role'] = $um->user_roles->name;
-			$out['user']['pocet_pr'] = $um->user_profiles->pocet_pr;
-			$out['user']['created'] = $user_i->data['created']->format('d.m.Y H:i:s');
+			$out['user']['prihlas_teraz'] = $um?->user_profiles?->prihlas_teraz?->format('d.m.Y H:i:s');
+			$out['user']['user_role'] = $um?->user_roles?->name;
+			$out['user']['pocet_pr'] = $um?->user_profiles?->pocet_pr;
+			$out['user']['created'] = isset($user_i->data['created']) && $user_i->data['created'] instanceof \DateTimeInterface
+				? $user_i->data['created']->format('d.m.Y H:i:s') : null;
 			$out['status'] = '200';
 		} else {
 			$out = [

@@ -1,3 +1,5 @@
+# OPRAVA 2026-11-23: POZOR – tieto kľúče boli verejne v gite. Vygenerujte nové kľúče v Google reCaptcha admin
+# a súbor odstráňte z gitu: git rm --cached app/FrontModule/config/recaptcha.neon (je už v .gitignore).
 #
 # SECURITY WARNING: it is CRITICAL that this file & directory are NOT accessible directly via a web browser!
 #

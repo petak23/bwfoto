@@ -31,51 +31,13 @@ class UserCategoriesPresenter extends BasePresenter
     $this->template->user_categories = $this->user_categories->findAll();
   }
 
-  /*public function createComponentCategoriesGrid($name)
-  {
-    if ($this->user->isAllowed($this->getName(), 'edit')) {
-      $grid->addInlineEdit()->setClass('btn btn-xs btn-info ajax')
-        ->setIcon('pencil-alt')
-        ->onControlAdd[] = function ($container) {
-        $container->addText('id', '')->setAttribute('readonly');
-        $container->addText('name', '');
-        $container->addText('shortcut', '');
-      };
-      $grid->getInlineEdit()->onSetDefaults[] = function ($container, $item) {
-        $container->setDefaults([
-          'id' => $item->id,
-          'name' => $item->name,
-          'shortcut' => $item->shortcut,
-        ]);
-      };
-      $grid->getInlineEdit()->onSubmit[] = function ($id, $values) use ($sthis) {
-        $values->offsetSet('id', $id);
-        $sthis->user_categories->saveCategori($values);
-        $sthis->flashMessage("Kategória $values->name bola v poriadku uložená!", 'success');
-        $sthis->redrawControl('flashes');
-      };
-    }
-
-    if ($this->user->isAllowed($this->getName(), 'add')) {
-      $grid->addInlineAdd()->setPositionTop(FALSE)->setText('Pridať kategóriu')->setClass('btn btn-xs btn-success')
-        ->onControlAdd[] = function ($container) {
-        $container->addText('id', '')->setAttribute('readonly');
-        $container->addText('name', '');
-        $container->addText('shortcut', '');
-      };
-      $grid->getInlineAdd()->onSubmit[] = function ($values) use ($sthis) {
-        $values->offsetSet('id', 0);
-        $sthis->user_categories->saveCategori($values);
-        $sthis->flashMessage("Kategória $values->name bola v poriadku pridaná!<br> Do tabuľky je vložená na koniec.", 'success,n');
-        $sthis->redrawControl('flashes');
-        //        $sthis->redrawControl('categoriesGrid-grid');
-      };
-    }
-  }*/
+  // OPRAVA 2026-11-23: odstránený zakomentovaný blok so starým DataGridom ($grid, $sthis)
 
   /** 
    * Funkcia pre spracovanie signálu vymazavania kategórie
    * @param int $id Id kategorie */
+  // OPRAVA 2026-11-23: CSRF – signál je povolený len cez POST z rovnakého pôvodu (predtým stačil GET odkaz)
+  #[\Nette\Application\Attributes\Requires(methods: 'POST', sameOrigin: true)]
   function handleConfirmedDeleteCategory(int $id)
   {
     try {

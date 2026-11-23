@@ -39,8 +39,8 @@ class UdajePresenter extends BasePresenter
 				'komponenty', 'homepage_redirect', 'add_uroven0', 'send_e_mail_news',
 				'dir_to_images', 'dir_to_icons', 'dir_to_user', 'dir_to_menu', 'slider',
 				'hlavne_menu_obr_ikonky', 'user_panel', 'article_avatar_view_in', 'dir_to_products',
-				'prilohy_images', 'prilohy_dir', 'user_view_fields', 'clanky', 'wwwDir'
-			];
+				'prilohy_images', 'prilohy_dir', 'user_view_fields', 'clanky'
+			]; // OPRAVA 2026-11-23: odstránené 'wwwDir' (absolútna cesta na serveri)
 
 		$out = [];
 		foreach ($allowed_fields as $k) {
@@ -69,9 +69,14 @@ class UdajePresenter extends BasePresenter
 	 * $_post = ['key', 'val'] nazov, text*/
 	public function actionSaveUdaj(): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true);
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		// OPRAVA 2026-11-23: meniť sa dá len existujúci údaj, na ktorý má užívateľ oprávnenie (id_user_roles <= id_reg)
+		$u = $this->udaje->getByName((string)($_post['key'] ?? ''));
+		if ($u === null || $u->id_user_roles > $this->id_reg || !isset($_post['val'])) {
+			$this->sendJson(['result' => '404', 'new_val' => null]);
+		}
 
-		$saved = $this->udaje->editKey($_post['key'], $_post['val']);
+		$saved = $this->udaje->editKey((string)$_post['key'], (string)$_post['val']);
 
 
 		$this->sendJson([
@@ -82,7 +87,11 @@ class UdajePresenter extends BasePresenter
 
 	public function actionGetUdaje(): void
 	{
-		dumpe($this->udaje->findBy(['id_user_roles <= ?' => $this->id_reg]));
-		$this->sendJson($this->udaje->findBy(['id_user_roles <= ?' => $this->id_reg]));
+		// OPRAVA 2026-11-23: odstránené zabudnuté dumpe(); Selection sa prevedie na pole
+		$out = [];
+		foreach ($this->udaje->findBy(['id_user_roles <= ?' => $this->id_reg]) as $u) {
+			$out[] = $u->toArray();
+		}
+		$this->sendJson($out);
 	}
 }

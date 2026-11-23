@@ -73,13 +73,18 @@ class KomponentyControl extends UI\Control
   public function komponentaUloz(UI\Form $form): void
   {
     $komponenta_spec_nazov = $form->getHttpData($form::DATA_TEXT, 'spec_nazov');
+    // OPRAVA 2026-11-23: spec_nazov z requestu sa overí voči komponenty.neon (predtým Undefined array key / foreach(null))
+    if (!isset($this->nastavenie_k[$komponenta_spec_nazov])) {
+      $this->presenter->flashRedirect("this", "Neznáma komponenta!", "danger");
+      return;
+    }
     $komponenta = $this->nastavenie_k[$komponenta_spec_nazov];
     $out = [
       'id_hlavne_menu'  => $form->getHttpData($form::DATA_TEXT, 'id_hlavne_menu_clanku'),
       'spec_nazov'      => $komponenta_spec_nazov,
       'parametre'       => "",
     ];
-    foreach ($komponenta['parametre'] as $k => $v) {
+    foreach ((is_array($komponenta['parametre'] ?? null) ? $komponenta['parametre'] : []) as $k => $v) {
       $out["parametre"] .= $form->getHttpData($form::DATA_TEXT, $k) . ",";
     }
     $out["parametre"] = substr($out["parametre"], 0, strlen($out["parametre"]) - 1);
@@ -93,9 +98,14 @@ class KomponentyControl extends UI\Control
    * @param int $id_hlavne_menu Id clanku */
   public function handleAddKomponenta(String $komponenta_spec_nazov, int $id_hlavne_menu = 0): void
   {
+    // OPRAVA 2026-11-23: overenie názvu komponenty; $this->flashRedirect() v komponente neexistuje -> $this->presenter->flashRedirect()
+    if (!isset($this->nastavenie_k[$komponenta_spec_nazov])) {
+      $this->presenter->flashRedirect("this", "Neznáma komponenta!", "danger");
+      return;
+    }
     $k = $this->nastavenie_k[$komponenta_spec_nazov];
     $this->clanok_komponenty->pridaj(["id_hlavne_menu" => (int)$id_hlavne_menu, "spec_nazov" => $komponenta_spec_nazov]);
-    $this->flashRedirect(["Clanky:default", $id_hlavne_menu], 'Komponenta "' . $k["nazov"] . '" bola pridaná!', "success");
+    $this->presenter->flashRedirect(["Clanky:default", $id_hlavne_menu], 'Komponenta "' . $k["nazov"] . '" bola pridaná!', "success");
   }
 
   /** 

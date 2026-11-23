@@ -41,12 +41,13 @@
           <a {* n: *} href="User:edit $u->id" title="Edituj kategóriu" class="btn btn-sm btn-default btn-secondary">
             <span class="fa fa-pencil-alt"></span>
           </a>
-          <a  n:href="confirmedDeleteCategory! $u->id" 
-              title="Zmazať kategóriu" 
-              data-datagrid-confirm="Naozaj chceš zmazať kategóriu: '{$u->name}'?"
-              class="btn btn-sm btn-danger">
-            <span class="fa fa-trash-alt"></span>
-          </a>
+          {* OPRAVA 2026-11-23: mazanie cez POST formulár (signál vyžaduje POST z rovnakého pôvodu – ochrana pred CSRF) *}
+          <form method="post" n:attr="action: $control->link('confirmedDeleteCategory!', $u->id)" class="d-inline"
+              onsubmit="return confirm({="Naozaj chceš zmazať kategóriu: '" . $u->name . "'?"});">
+            <button type="submit" title="Zmazať kategóriu" class="btn btn-sm btn-danger">
+              <span class="fa fa-trash-alt"></span>
+            </button>
+          </form>
         </td>
       </tr>
     </tbody>

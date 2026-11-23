@@ -84,13 +84,13 @@ class UserEditFormFactory
 	 * Formular pre editaciu prihlaseneho pouzivatela */
 	public function create(string $basePath, string $language): Form
 	{
-		$this->clen = $this->user_main->find($this->user->getIdentity()->id);
+		$this->clen = $this->user_main->find((int)$this->user->getId());
 		$this->avatar_path = $this->dir_to_user . $this->user->getIdentity()->id . "/";
 		$this->texts->setLanguage($language);
 		$form = new Form();
 		$form->addProtection();
 		$form->setTranslator($this->texts);
-		$form->addHidden('id');
+		// OPRAVA 2026-11-23: odstránené skryté pole 'id' – id sa berie z prihláseného užívateľa (predtým IDOR)
 		$form->addText('name', 'UserEditForm_name', 40, 80)
 			->addRule(Form::MIN_LENGTH, 'UserEditForm_name_ar', 3)
 			->setRequired('UserEditForm_name_sr')
@@ -111,7 +111,7 @@ class UserEditFormFactory
 			);
 		}
 		if ($this->user_view_fields["avatar"]) {
-			$user_avatar = $this->avatar_path . $this->clen->user_profiles->avatar;
+			$user_avatar = $this->avatar_path . $this->clen?->user_profiles?->avatar; // OPRAVA 2026-11-23: null-safe
 			$form->addUpload('avatar', 'UserEditForm_avatar')
 				->setHtmlAttribute('accept', 'image/*')
 				->setOption('description', Utils\Html::el('p')->setHtml(
@@ -134,18 +134,20 @@ class UserEditFormFactory
 	 * Spracovanie formulara */
 	public function userEditFormSubmitted(Form $form, $values): void
 	{
-		$id = $values->id;
+		// OPRAVA 2026-11-23: id = prihlásený užívateľ (predtým zo skrytého poľa formulára -> úprava cudzieho profilu)
+		$id = (int)$this->user->getId();
 		$news = isset($values->news) ? $values->news : false;
 		$pohl = isset($values->pohl) ? $values->pohl : null;
 		try {
-			if (isset($values->avatar) && $values->avatar != null) {
+			if (isset($values->avatar) && $values->avatar instanceof Nette\Http\FileUpload) {
 				$this->_saveAvatar($values->avatar, $id);
 			}
 			unset($values->id, $values->avatar, $values->news, $values->pohl);
 			$this->user_main->uloz($values, $id);
-			if ($pohl != null) $this->user_profiles->uloz(['pohl' => $pohl], $this->user->getIdentity()->id_user_profiles);
-			if ($this->clen->user_profiles->news != $news) { //Ak doslo k zmene v posielani noviniek
-				$this->news_key->Spracuj($news == "A", $id);
+			if ($pohl != null) $this->user_profiles->uloz(['pohl' => $pohl], (int)$this->clen->id_user_profiles);
+			if ($news !== false && $this->clen->user_profiles?->news != $news) { //Ak doslo k zmene v posielani noviniek
+				// OPRAVA 2026-11-23: Spracuj() má jeden parameter typu string (predtým bool a 2 parametre)
+				$this->news_key->Spracuj((string)$news);
 			}
 		} catch (Security\AuthenticationException $e) {
 			$form->addError($e->getMessage());
@@ -159,11 +161,11 @@ class UserEditFormFactory
 	 * @param Nette\Http\FileUpload $avatar
 	 * @param string $id
 	 * @throws Utils\ImageException */
-	protected function _saveAvatar(Nette\Http\FileUpload $avatar, string $id)
+	protected function _saveAvatar(Nette\Http\FileUpload $avatar, int $id)
 	{
 		if ($avatar->hasFile()) {
 			if ($avatar->isImage()) {
-				$avatar_path = "files/" . $id . "/";
+				$avatar_path = $this->dir_to_user . $id . "/";
 				$path = $this->wwwDir . "/" . $avatar_path;
 				$pi = pathinfo($avatar->getSanitizedName());
 				$ext = $pi['extension'];
@@ -173,7 +175,8 @@ class UserEditFormFactory
 				$image = Utils\Image::fromFile($path . $avatar_name);
 				$image->resize(75, 75, Utils\Image::SHRINK_ONLY);
 				$image->save($path . $avatar_name, 90);
-				$this->user_profiles->repair($id, ['avatar' => $avatar_name]);
+				// OPRAVA 2026-11-23: repair() dostával id užívateľa namiesto id profilu
+				$this->user_profiles->repair((int)$this->clen->id_user_profiles, ['avatar' => $avatar_name]);
 			} else {
 				throw new Utils\ImageException('user_edit_avatar_err');
 			}

@@ -35,7 +35,7 @@ class ViewFakturyControl extends Nette\Application\UI\Control
 
   public function __construct(DbTable\Faktury $faktury, DokumentFormFactory $dokumentFormFactory, Nette\Security\User $user)
   {
-    parent::__construct();
+    // OPRAVA 2026-11-23: odstránené parent::__construct() – Nette\Application\UI\Control nemá konštruktor (Error: Cannot call constructor)
     $this->faktury = $faktury;
     $this->dokumentFormFactory = $dokumentFormFactory;
     $this->user = $user;
@@ -121,7 +121,7 @@ class ViewFakturyControl extends Nette\Application\UI\Control
   public function handleDelete($id)
   {
     $pr = $this->faktury->find($id); //najdenie prislusnej polozky menu, ku ktorej priloha patri
-    if ($pr !== FALSE) {
+    if ($pr !== null) { // OPRAVA 2026-11-23: find() vracia null, nie FALSE
       $vysledok = is_file("www/files/dokumenty/" . $pr->subor) ? unlink($this->presenter->context->parameters["wwwDir"] . "/www/files/dokumenty/" . $pr->subor) : FALSE;
       $this->presenter->flashOut($vysledok ? $pr->delete() : FALSE, 'this', 'Položka bola vymazaná!', 'Došlo k chybe a položka nebola vymazaná!');
     } else {

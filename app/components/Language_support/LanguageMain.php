@@ -114,7 +114,7 @@ class LanguageMain implements Nette\Localization\Translator
 	 * @param string $key Nazov kluca */
 	public function getKeyArray(string $key): array|bool
 	{
-		return is_array($this->out_texty[$key]) ? $this->out_texty[$key] : FALSE;
+		return is_array($this->out_texty[$key] ?? null) ? $this->out_texty[$key] : FALSE; // OPRAVA 2026-11-23: Undefined array key
 	}
 
 	public function getOutTexty()

@@ -30,12 +30,13 @@ class User_permission extends Table
 			$_tmp = [];
 			foreach ($out as $p) {
 				//dump($p);
-				$ov = 0;
+				// OPRAVA 2026-11-23: $ov = null (predtým 0 -> záznam na indexe 0 sa nikdy nenahradil, vznikali duplicity)
+				$ov = null;
 				foreach ($_tmp as $k => $v) {
 					if ($v['resource'] == $p->user_resource->name && $v['id_user_roles'] < $p->id_user_roles)
 						$ov = $k;
 				}
-				if ($ov) {
+				if ($ov !== null) {
 					$_tmp[$ov] = [
 						'resource' => $p->user_resource->name,
 						'action' => $p->actions != null ? explode(",", $p->actions) : null,
@@ -55,18 +56,6 @@ class User_permission extends Table
 		return $out;
 	}
 
-	/** 
-	 * Dava vsetky urovne registracie do poľa role=>id */
-	public function vsetky_urovne_array(): array
-	{
-		return $this->findAll()->fetchPairs('role', 'id');
-	}
-
-	/** 
-	 * Hodnoty id=>name pre formulare
-	 * @param int $id_reg Uroven registracie*/
-	public function urovneReg(int $id_reg): array
-	{
-		return $this->hladaj_urovne(0, $id_reg)->fetchPairs('id', 'name');
-	}
+	// OPRAVA 2026-11-23: odstránené vsetky_urovne_array() a urovneReg() – boli skopírované z User_roles,
+	// tabuľka user_permission nemá stĺpec 'role' a metóda hladaj_urovne() tu neexistuje. Používajte DbTable\User_roles.
 }

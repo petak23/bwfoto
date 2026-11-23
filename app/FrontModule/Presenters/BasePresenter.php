@@ -61,6 +61,9 @@ abstract class BasePresenter extends Presenter
 	/** @var Language_support\LanguageMain @inject */
 	public $texty_presentera;
 
+	/** @var PeterVojtech\Email\EmailControl @inject */
+	public $myMailer;
+
 	// -- Komponenty
 	/** @var Components\News\INewsControl @inject */
 	public $newsControlFactory;
@@ -127,7 +130,9 @@ abstract class BasePresenter extends Presenter
 		$this->texty_presentera->setLanguage($this->language);
 
 		// Kontrola ACL
-		if (!$this->user->isAllowed($this->getName(), $this->action)) {
+		// OPRAVA 2026-11-23: ErrorPresenter sa nekontroluje (chybová stránka nesmie spadnúť na ACL)
+		// a neexistujúci zdroj v ACL nevyhodí InvalidStateException (isAllowedSafe)
+		if (!($this instanceof ErrorPresenter) && !$this->isAllowedSafe($this->getName(), $this->action)) {
 			$this->flashRedirect('Homepage:notAllowed', sprintf($this->texty_presentera->translate('base_nie_je_opravnenie'), $this->action), 'danger');
 		}
 
@@ -168,7 +173,31 @@ abstract class BasePresenter extends Presenter
 		//Vypocet max. velkosti suboru pre upload
 		$ini_v = trim(ini_get("upload_max_filesize"));
 		$s = ['g' => 1 << 30, 'm' => 1 << 20, 'k' => 1 << 10];
-		$this->upload_size =  intval($ini_v) * ($s[strtolower(substr($ini_v, -1))] ?: 1);
+		// OPRAVA 2026-11-23: '?:' -> '??' (Undefined array key, ak je hodnota zadaná len číslom)
+		$this->upload_size =  intval($ini_v) * ($s[strtolower(substr($ini_v, -1))] ?? 1);
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Bezpečná kontrola ACL – ak zdroj v ACL neexistuje, vráti false
+	 * namiesto vyhodenia Nette\InvalidStateException. */
+	public function isAllowedSafe(string $resource, ?string $privilege = null): bool
+	{
+		$acl = $this->getUser()->getAuthorizator();
+		if ($acl instanceof \Nette\Security\Permission && !$acl->hasResource($resource)) {
+			return false;
+		}
+		return $this->getUser()->isAllowed($resource, $privilege);
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Odoslanie admin emailu, ktorého zlyhanie nezhodí request. */
+	public function sendAdminMailSafe(string $subject, string $text): void
+	{
+		try {
+			$this->myMailer->sendAdminMail($subject, $text);
+		} catch (\Nette\Mail\SendException $e) {
+			\Tracy\Debugger::log($e, 'mail');
+		}
 	}
 
 	/** 
@@ -205,15 +234,17 @@ abstract class BasePresenter extends Presenter
 
 		// Pre vue komponentu UserMenu
 		$this->template->registracia_enabled = (bool)$this->udaje->getValByName('registracia_enabled') ? $this->link("User:registracia") : "";
-		$this->template->adminLink = $this->user->isAllowed('Admin:Homepage', 'default') ? $this->link(':Admin:Homepage:') : null;
+		$this->template->adminLink = $this->isAllowedSafe('Admin:Homepage', 'default') ? $this->link(':Admin:Homepage:') : null;
 		$hl_m_db_info = $this->user_main->getDBInfo();
 		$this->template->adminerLink = $this->user->isLoggedIn() && $this->user->isInRole('admin') ?
 			$this->template->baseUrl . "/www/adminer/?server=" . $hl_m_db_info['host'] . "&db=" . $hl_m_db_info['dbname'] : null;
 		// Pre vue komponentu UserMenu - koniec
 
 		// Pre vue komponentu BfFooter
+		// OPRAVA 2026-11-23: pri prázdnej tabuľke verzie bol fatal error na každej stránke
+		$posledna = $this->verzie->posledna();
 		$this->template->last_update = $this->texty_presentera->translate('base_last_update')
-			. " " . $this->verzie->posledna()->modified->format('j.n.Y');
+			. " " . ($posledna !== null ? $posledna->modified->format('j.n.Y') : '');
 		// Pre vue komponentu BfFooter - koniec
 
 		$this->template->fa = [
@@ -247,7 +278,8 @@ abstract class BasePresenter extends Presenter
 			$vysledok = $text;
 			if (count($rozloz) > 1) {    //Ak som nasiel znacku
 				$vysledok = $rozloz[0]   // Podľa: https://getbootstrap.com/docs/4.6/components/collapse/#example
-					. Html::el('a class="btn btn-link" data-toggle="collapse" aria-expanded="false" aria-controls="collapseArticle" id="colArt"')
+					// OPRAVA 2026-11-23: Bootstrap 5 používa data-bs-toggle (predtým data-toggle z BS4 -> rozbaľovanie nefungovalo)
+				. Html::el('a class="btn btn-link" data-bs-toggle="collapse" aria-expanded="false" aria-controls="collapseArticle" id="colArt"')
 					->href("#collapseArticle")
 					->title($servise->texty_presentera->translate("base_title"))
 					->setHtml('&gt;&gt;&gt; ' . $servise->texty_presentera->translate("base_viac"))
@@ -289,17 +321,18 @@ abstract class BasePresenter extends Presenter
 			return isset($row->absolutna) ? $row->absolutna : (isset($row->spec_nazov) ? $servise->link($row->druh->presenter . ':default', $row->spec_nazov)
 				: $servise->link($row->druh->presenter . ':default'));
 		});
+		// OPRAVA 2026-11-23: findOneBy() vracia null (nie FALSE) a stĺpec 'nazov' neexistuje (je 'menu_name')
 		$this->template->addFilter('menu_mutacia_nazov', function ($id) use ($servise) {
 			$pom = $servise->hlavne_menu_lang->findOneBy(['id_hlavne_menu' => $id, 'id_lang' => $servise->language_id]);
-			return $pom !== FALSE ? $pom->nazov : $id;
+			return $pom !== null ? $pom->menu_name : $id;
 		});
 		$this->template->addFilter('menu_mutacia_title', function ($id) use ($servise) {
 			$pom = $servise->hlavne_menu_lang->findOneBy(['id_hlavne_menu' => $id, 'id_lang' => $servise->language_id]);
-			return $pom !== FALSE ? ((isset($pom->view_name) && strlen($pom->view_name)) ? $pom->view_name : $pom->menu_name) : $id;
+			return $pom !== null ? ((isset($pom->view_name) && strlen($pom->view_name)) ? $pom->view_name : $pom->menu_name) : $id;
 		});
 		$this->template->addFilter('menu_mutacia_h1part2', function ($id) use ($servise) {
 			$pom = $servise->hlavne_menu_lang->findOneBy(['id_hlavne_menu' => $id, 'id_lang' => $servise->language_id]);
-			return $pom !== FALSE ? $pom->h1part2 : $id;
+			return $pom !== null ? $pom->h1part2 : $id;
 		});
 		$this->template->addFilter('nadpisH1', function ($key) {
 			$out = "";
@@ -358,9 +391,10 @@ abstract class BasePresenter extends Presenter
 
 	/**
 	 * Zostavenie otázky pre ConfDialog s parametrom */
-	public function questionDelete(Html $dialog, array $params): string
+	// OPRAVA 2026-11-23: ConfirmationDialog posiela ako 1. parameter seba (predtým typ Html -> TypeError);
+	// odstránené zbytočné volanie $dialog->getQuestionPrototype()
+	public function questionDelete(PeterVojtech\Confirm\ConfirmationDialog $dialog, array $params): string
 	{
-		$dialog->getQuestionPrototype();
 		return sprintf(
 			$this->texty_presentera->translate('base_delete_text'),
 			isset($params['zdroj_na_zmazanie']) ? $params['zdroj_na_zmazanie'] : "položku",

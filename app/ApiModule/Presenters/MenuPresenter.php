@@ -62,16 +62,18 @@ class MenuPresenter extends BasePresenter
 	 * @param int $id Id nadradenej polozky */
 	public function actionGetSubmenu(int $id): void
 	{
+		// OPRAVA 2026-11-23: jazyk podľa $this->language (predtým natvrdo id_lang = 1),
+		// výsledok ako zoznam (predtým kľúč = poradie -> položky s rovnakým poradím sa prepisovali)
 		$tmp = $this->hlavne_menu_lang
 			->findBy([
 				'hlavne_menu.id_nadradenej' => $id, 
-				'id_lang' => 1,
-				'id_user_roles <=' => $this->id_reg,
+				'id_lang' => $this->lang->getLngId($this->language),
+				'hlavne_menu.id_user_roles <=' => $this->id_reg,
 			])
-			->order('poradie ASC');
+			->order('hlavne_menu.poradie ASC');
 		$out = [];
 		foreach ($tmp as $v) { 
-			$out[$v->hlavne_menu->poradie] = [
+			$out[] = [
 				'id'    => $v->id_hlavne_menu,
 				'order'  => $v->hlavne_menu->poradie,
 				'name'  => $v->menu_name,
@@ -87,10 +89,10 @@ class MenuPresenter extends BasePresenter
 	 * Uloženie zmeny v poradí submenu */
 	public function actionSaveOrderSubmenu(?int $id = null): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
 
 		$this->sendJson([
-			'result' => $this->hlavne_menu->saveOrderSubmenu($_post['items']) ? 'OK' : 'ERR'
+			'result' => is_array($_post['items'] ?? null) && $this->hlavne_menu->saveOrderSubmenu($_post['items']) ? 'OK' : 'ERR'
 		]);
 	}
 
@@ -115,9 +117,10 @@ class MenuPresenter extends BasePresenter
 	/** Akcia uloží editovaný text článku */
 	public function actionTextsSave(int $id): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		$this->checkArticleEdit($id); // OPRAVA 2026-11-23: kontrola oprávnenia na editáciu článku
 
-		$_tp = $this->hlavne_menu_lang->saveText($id, $this->lang->getLngId($this->language), $_post['texts']) ? 'OK' : 'ERR';
+		$_tp = $this->hlavne_menu_lang->saveText($id, $this->lang->getLngId($this->language), $_post['texts'] ?? null) ? 'OK' : 'ERR';
 		$this->actionGetOneMenuArticle($id, $_tp);
 	}
 
@@ -126,9 +129,14 @@ class MenuPresenter extends BasePresenter
 	 * @param int $id hlavne_menu_lang.id  */
 	public function actionH1Save(int $id): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		$hml = $this->hlavne_menu_lang->find($id);
+		$this->checkArticleEdit($hml?->id_hlavne_menu ?? 0); // OPRAVA 2026-11-23: kontrola oprávnenia na editáciu článku
+		// OPRAVA 2026-11-23: ukladajú sa len povolené stĺpce (predtým mass-assignment)
+		$article = array_intersect_key(is_array($_post['article'] ?? null) ? $_post['article'] : [],
+			array_flip(['menu_name', 'h1part2', 'view_name', 'anotacia', 'text', 'text_c', 'template']));
 
-		$_tp = $this->hlavne_menu_lang->h1Save($id, $_post['article'])  ? 'OK' : 'ERR';
+		$_tp = $this->hlavne_menu_lang->h1Save($id, $article)  ? 'OK' : 'ERR';
 		$this->actionGetOneMenuArticle($id, $_tp);
 	}
 
@@ -136,8 +144,8 @@ class MenuPresenter extends BasePresenter
 	public function actionGetOneHlavneMenuArticle(?int $id = null): void
 	{
 		$tmp = $this->hlavne_menu->findOneBy(['id' => $id, 'id_user_roles <=' . $this->id_reg]);
-		//dumpe($tmp->toArray());
-		$this->sendJson($tmp->toArray());
+		// OPRAVA 2026-11-23: toArray() na null pri nenájdenej položke / bez oprávnenia
+		$this->sendJson($tmp !== null ? $tmp->toArray() : ['error' => DbTable\Hlavne_menu_lang::NOT_EXIST, 'message' => 'Article not exist']);
 	}
 
 	/** Vráti jednu položku hlavne_menu_lang */
@@ -168,10 +176,12 @@ class MenuPresenter extends BasePresenter
 	/** Akcia uloží okrajové rámčeky pre položku */
 	public function actionSaveBorder(int $id): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		$this->checkArticleEdit($id); // OPRAVA 2026-11-23: kontrola oprávnenia na editáciu článku
 
+		$r = is_array($_post['borders'] ?? null) ? $this->hlavne_menu->changeBorders($_post['borders'], $id) : null;
 		$this->sendJson([
-			'result' => $this->hlavne_menu->changeBorders($_post['borders'], $id)->toArray(),
+			'result' => $r?->toArray(),
 		]);
 	}
 
@@ -190,11 +200,22 @@ class MenuPresenter extends BasePresenter
 	 * Robí zmeny v tabuľke hlavne_menu	 */
 	public function actionSaveMainMenuField(int $id): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		$this->checkArticleEdit($id); // OPRAVA 2026-11-23: kontrola oprávnenia na editáciu článku
 
-		$this->hlavne_menu->uloz($_post['data'], $id);
+		// OPRAVA 2026-11-23: ukladajú sa len povolené stĺpce (predtým mass-assignment ľubovoľných stĺpcov).
+		// Zmena vlastníka (id_user_main) je povolená len vlastníkovi alebo adminovi (checkArticleEdit).
+		$allowed = ['id_user_main', 'datum_platnosti', 'id_dlzka_novinky', 'id_hlavne_menu_opravnenie',
+			'id_user_categories', 'id_hlavne_menu_template', 'komentar', 'aktualny_projekt', 'redirect_id'];
+		$data = array_intersect_key(is_array($_post['data'] ?? null) ? $_post['data'] : [], array_flip($allowed));
+		if (isset($data['id_user_main']) && !$this->isArticleOwner($id)) {
+			unset($data['id_user_main']);
+		}
+		if (count($data)) {
+			$this->hlavne_menu->uloz($data, $id);
+		}
 
-		$this->actionGetOneMenuArticle($_post['id_hlavne_menu_lang']);
+		$this->actionGetOneMenuArticle((int)($_post['id_hlavne_menu_lang'] ?? 0));
 	}
 
 	/**
@@ -211,10 +232,36 @@ class MenuPresenter extends BasePresenter
 	 * Robí zmeny v tabuľke hlavne_menu	 */
 	public function actionSaveFotocollageSettings(int $id): void
 	{
-		$_post = json_decode(file_get_contents("php://input"), true); // @help 1.)
+		$_post = $this->getJsonInput(); // OPRAVA 2026-11-23: bezpečné načítanie JSON
+		$this->checkArticleEdit($id); // OPRAVA 2026-11-23: kontrola oprávnenia na editáciu článku
 
-		$_t = $this->fotocollage_settings->save($id, $_post['data']);
+		$_t = $this->fotocollage_settings->save($id, $_post['data'] ?? []);
 
 		$this->sendJson(Json::decode($_t->settings));
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Je prihlásený užívateľ vlastníkom článku (alebo admin)? */
+	private function isArticleOwner(int $id_hlavne_menu): bool
+	{
+		if (!$this->user->isLoggedIn()) return false;
+		if ($this->user->isInRole('admin')) return true;
+		$hm = $this->hlavne_menu->find($id_hlavne_menu);
+		return $hm !== null && $hm->id_user_main == $this->user->getId();
+	}
+
+	/**
+	 * OPRAVA 2026-11-23: Kontrola, či môže prihlásený užívateľ editovať článok
+	 * (vlastník, admin, alebo vlastník povolil editáciu – bit 2 v id_hlavne_menu_opravnenie).
+	 * Predtým sa API spoliehalo len na ACL akcie a ktokoľvek s oprávnením na akciu mohol meniť cudzie články. */
+	private function checkArticleEdit(int $id_hlavne_menu): void
+	{
+		$hm = $this->hlavne_menu->find($id_hlavne_menu);
+		$ok = $hm !== null && $this->user->isLoggedIn()
+			&& ($this->isArticleOwner($id_hlavne_menu) || ($hm->id_hlavne_menu_opravnenie & 2))
+			&& $hm->id_user_roles <= $this->id_reg;
+		if (!$ok) {
+			$this->sendJson(['status' => 401, 'result' => 'ERR', 'message' => 'Na editáciu tohto článku nemáte oprávnenie!']);
+		}
 	}
 }

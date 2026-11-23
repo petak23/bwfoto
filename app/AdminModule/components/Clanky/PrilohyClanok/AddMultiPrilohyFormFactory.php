@@ -64,7 +64,7 @@ class AddMultiPrilohyFormFactory
     //Vypocet max. velkosti suboru pre upload
     $ini_v = trim(ini_get("upload_max_filesize"));
     $s = ['g' => 1 << 30, 'm' => 1 << 20, 'k' => 1 << 10];
-    $upload_size =  intval($ini_v) * ($s[strtolower(substr($ini_v, -1))] ?: 1);
+    $upload_size =  intval($ini_v) * ($s[strtolower(substr($ini_v, -1))] ?? 1); // OPRAVA 2026-11-23: '??' namiesto '?:'
     $form = new Form();
     $form->addProtection();
     $form->addHidden("id_hlavne_menu");
@@ -125,8 +125,12 @@ class AddMultiPrilohyFormFactory
   {
     $vysledok = 0;
     foreach ($prilohy as $vp) {
+      // OPRAVA 2026-11-23: povolené len súbory s príponou z whitelistu (DbTable\Dokumenty::ALLOWED_EXTENSIONS)
+      if (!$vp->isOk() || !\DbTable\Dokumenty::isAllowedFile($vp)) {
+        continue;
+      }
       $priloha_info = $this->_uploadPriloha($vp);
-      if ($this->dokumenty->ulozPrilohu(array_merge($data, $priloha_info), 0) !== FALSE) {
+      if ($this->dokumenty->ulozPrilohu(array_merge($data, $priloha_info), 0) !== null) { // OPRAVA 2026-11-23: vracia ?ActiveRow
         $vysledok++;
       }
     }

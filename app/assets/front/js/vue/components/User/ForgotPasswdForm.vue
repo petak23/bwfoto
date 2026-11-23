@@ -60,7 +60,6 @@ const onSubmit = async (event) => {
 	.then(response => {
 		if (response.data.status == 200) {
 			storeF.showMessage(response.data.message, 'success', 'Zabudnuté heslo', 10000)
-			console.log(response.data.params)
 			
 		} else {
 			storeF.showMessage(response.data.message, 'danger', 'Zabudnuté heslo', 10000)

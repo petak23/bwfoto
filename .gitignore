@@ -16,4 +16,5 @@
 /.history/
 deployment.ini
 deployment.log
-sql/bwfoto_new_data.sql
+sql/bwfoto_new_data.sql# OPRAVA 2026-11-23: tajné kľúče reCaptcha nesmú byť v gite (šablóna: recaptcha.neon.temp)
+/app/FrontModule/config/recaptcha.neon

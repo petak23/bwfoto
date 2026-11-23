@@ -193,13 +193,16 @@ class ArticlePresenter extends BasePresenter
    */
   public function actionEdit(int $id)
   {
-    if (($hlm_lang = $this->hlavne_menu_lang->findBy(["id_hlavne_menu" => $id])) !== FALSE) {
-      $this->pol_menu = $hlm_lang->fetch()->hlavne_menu->toArray();
+    // OPRAVA 2026-11-23: findBy() nikdy nevracia FALSE – test cez fetch() !== null (predtým fatal pri neexistujúcom id);
+    // hodnoty jazykov sa spájajú (predtým sa v cykle prepisovali a nastavil sa len posledný jazyk)
+    $hlm_lang = $this->hlavne_menu_lang->findBy(["id_hlavne_menu" => $id]);
+    if (($first = $hlm_lang->fetch()) !== null) {
+      $this->pol_menu = $first->hlavne_menu->toArray();
       $this["menuEditForm"]->setDefaults($this->pol_menu);
       $vychodzie_pre_form = [];
       foreach ($hlm_lang as $j) { //Pridanie vychodzich hodnot pre jazyky
         $la = $j->lang->skratka . "_";
-        $vychodzie_pre_form = [
+        $vychodzie_pre_form += [
           $la . 'id' => $j->id,
           $la . 'menu_name' => $j->menu_name,
           $la . 'h1part2' => $j->h1part2,
@@ -231,7 +234,8 @@ class ArticlePresenter extends BasePresenter
       return $this->_toNotFound("Nezadaná úroveň!");
     }
     $this->uroven = (int)$uroven;
-    if (($druh = $this->druh->findOneBy(["presenter" => ucfirst($this->udaje_webu['meno_presentera']), "povolene" => 1])) === FALSE) {
+    // OPRAVA 2026-11-23: findOneBy() vracia null (nie FALSE)
+    if (($druh = $this->druh->findOneBy(["presenter" => ucfirst($this->udaje_webu['meno_presentera']), "povolene" => 1])) === null) {
       $this->texts_for_notFound["h2"] = "Nepodarilo sa nájsť druh!";
       $this->setView("notFound");
       return FALSE;
@@ -242,7 +246,10 @@ class ArticlePresenter extends BasePresenter
       'id'                  => 0,
       'id_druh'             => $druh->id,
       'id_user_main'        => $this->getUser()->getId(),
-      'id_user_roles'       => $this->hlavne_menu->findOneBy(["id" => $id])->id_user_roles, //Priradi uroven registracie nadradenej polozky
+      // OPRAVA 2026-11-23: pre uroven == 0 je $id id časti (hlavne_menu_cast), nie položky hlavne_menu
+      'id_user_roles'       => $this->uroven == 0
+        ? ($this->hlavne_menu_cast->find((int)$id)?->id_user_roles ?? 0)
+        : ($this->hlavne_menu->find((int)$id)?->id_user_roles ?? 0), //Priradi uroven registracie nadradenej polozky
       'poradie'             => $poradie,
       'uroven'              => $this->uroven,
       'id_hlavne_menu_cast' => (int)$id,
@@ -250,12 +257,12 @@ class ArticlePresenter extends BasePresenter
     ];
     if (!$this->uroven) { //Pridavam priamo do casti
       $nad_pol = $this->hlavne_menu_cast->find($id);
-      if ($nad_pol === FALSE) {
+      if ($nad_pol === null) { // OPRAVA 2026-11-23: null namiesto FALSE
         return $this->_toNotFound("Nepodarilo sa nájsť časť!");
       }
     } else { //Pridavam do menu
       $nad_pol = $this->hlavne_menu_lang->findOneBy(["id_hlavne_menu" => $id, "id_lang" => 1]); //Ak nemam polozku
-      if ($nad_pol === FALSE) {
+      if ($nad_pol === null) { // OPRAVA 2026-11-23: null namiesto FALSE
         return $this->_toNotFound("Nepodarilo sa nájsť nadradenú položku!");
       }
       $this->pol_menu = array_merge($this->pol_menu, [
@@ -266,7 +273,8 @@ class ArticlePresenter extends BasePresenter
     $this["menuEditForm"]->setDefaults($this->pol_menu);
     $vychodzie_pre_form = [];
     foreach ($this->jaz as $j) { //Pridanie vychodzich hodnot pre jazyky
-      $vychodzie_pre_form = [
+      // OPRAVA 2026-11-23: '+=' – predtým sa hodnoty v cykle prepisovali (len posledný jazyk)
+      $vychodzie_pre_form += [
         $j->skratka . '_id' => 0,
         $j->skratka . '_menu_name' => "",
         $j->skratka . '_h1part2' => "",
@@ -292,7 +300,7 @@ class ArticlePresenter extends BasePresenter
       $form = $button->getForm();
       $values = $form->getHttpData($form::DATA_TEXT | $form::DATA_KEYS);
       $id = $values['id'] ? $values['id'] : ($values['uroven'] ? $values['id_nadradenej'] : -1 * $values['id_hlavne_menu_cast']);
-      $pol = ($id > 0) ? $this->hlavne_menu->find($id)->druh->presenter : 'Homepage';
+      $pol = ($id > 0) ? ($this->hlavne_menu->find((int)$id)?->druh->presenter ?? 'Homepage') : 'Homepage'; // OPRAVA 2026-11-23: null-safe
       $this->redirect($pol . ":", $id);
     };
     return $this->_vzhladForm($form);
@@ -319,7 +327,7 @@ class ArticlePresenter extends BasePresenter
   public function createComponentTitleArticle(): Components\Article\TitleArticle\TitleArticleControl
   {
     $title = $this->titleArticleControlFactory->create();
-    $title->setTitle($this->zobraz_clanok, $this->getName(), $this->udaje_webu['komentare']);
+    $title->setTitle($this->zobraz_clanok, $this->getName(), (bool)($this->udaje_webu['komentare'] ?? false)); // OPRAVA 2026-11-23: chýbajúci kľúč
     return $title;
   }
 
@@ -333,33 +341,37 @@ class ArticlePresenter extends BasePresenter
   }
 
   /** Funkcia pre spracovanie signálu vymazavania
-   * @param int $id Id polozky v hlavnom menu
-   * @param string $druh Blizsia specifikacia, kde je to potrebne
+   * OPRAVA 2026-11-23:
+   * - ConfirmationDialog volá handler s jedným poľom parametrov – $druh sa teraz berie z $data['druh']
+   *   (predtým bol druhý parameter vždy "" a vetvy 'avatar' a 'priloha' boli nedosiahnuteľné)
+   * - porovnania s FALSE nahradené null (find()/findOneBy() vracajú null)
+   * - príloha: správne stĺpce main_file/thumb_file (predtým neexistujúce subor/thumb)
+   * @param array $data ['id' => Id polozky v hlavnom menu, 'druh' => Blizsia specifikacia]
    */
-  function confirmedDelete($data, $druh = "")
+  function confirmedDelete(array $data)
   {
-    $id = $data["id"];
+    $id = (int)($data["id"] ?? 0);
+    $druh = (string)($data["druh"] ?? "");
     //Vstupna kontrola
-    if (!(isset($id) && $id)) {
+    if (!$id) {
       $this->error("Id položky nie je nastavené!");
     }
     if ($druh != 'priloha') {
       $hl_m = $this->hlavne_menu_lang->findOneBy(["id_hlavne_menu" => $id, "id_lang" => 1]);
-      if ($hl_m === FALSE) {
+      if ($hl_m === null) {
         $this->error("Položka s id = " . $id . " sa nenašla!");
       }
       $presenter = $hl_m->hlavne_menu->druh->presenter;
     }
     if ($druh == 'avatar') {
       $uloz = $this->hlavne_menu->zmazTitleImage($id, $this->dir_to_menu, $this->wwwDir);
-      $this->_ifMessage($uloz !== FALSE ? TRUE : FALSE, 'Titulný obrázok bol vymazaný!', 'Došlo k chybe a titulný obrázok nebol vymazaný!');
+      $this->_ifMessage($uloz !== null, 'Titulný obrázok bol vymazaný!', 'Došlo k chybe a titulný obrázok nebol vymazaný!');
       $this->redirect($presenter . ':', $id);
     } elseif ($druh == 'priloha') { //Poziadavka na zmazanie prilohy
       $pr = $this->dokumenty->find($id); //najdenie prislusnej polozky menu, ku ktorej priloha patri
-      if ($pr !== FALSE) {
+      if ($pr !== null) {
         $id_nadradenej = $pr->id_hlavne_menu; //Nechcem smerovat na nadradeny clanok, len na seba
-        $vysledok = $this->vymazSubor($pr->subor) ? (in_array(strtolower($pr->pripona), ['png', 'gif', 'jpg']) ? $this->vymazSubor($pr->thumb) : TRUE) : FALSE;
-        $this->_ifMessage($vysledok ? $pr->delete() : FALSE, 'Príloha bola vymazaná!', 'Došlo k chybe a príloha nebola vymazaná!');
+        $this->_ifMessage($this->dokumenty->removeFile($id), 'Príloha bola vymazaná!', 'Došlo k chybe a príloha nebola vymazaná!');
       } else {
         $this->flashRedirect("Homepage:", 'Došlo k chybe a príloha nebola vymazaná!', 'danger');
       }
@@ -369,12 +381,12 @@ class ArticlePresenter extends BasePresenter
       if ($presenter == "Clanky") { //Mazanie clanku
         $this->_ifMessage($this->_delClanok($id), 'Článok bol úspešne vymazaný!', 'Došlo k chybe a článok nebol vymazaný!'); //Poziadavka na zmazanie clanku
       } elseif ($presenter == "Menu") {
-        $this->_ifMessage(($id_nadradenej = $this->_delHlMenu($id)), 'Položka menu bola úspešne vymazaná!', 'Došlo k chybe a položka menu nebola vymazaná!');
+        $this->_ifMessage((bool)($id_nadradenej = $this->_delHlMenu($id)), 'Položka menu bola úspešne vymazaná!', 'Došlo k chybe a položka menu nebola vymazaná!');
       }
       if ($id_nadradenej < 0) {
         $this->redirect('Homepage:', ["id" => $id_nadradenej]);
       } else {
-        if (($nadr = $this->hlavne_menu->find($id_nadradenej)) !== FALSE) {
+        if (($nadr = $this->hlavne_menu->find($id_nadradenej)) !== null) {
           $this->redirect($nadr->druh->presenter . ':', $nadr->id);
         }
       }
@@ -383,11 +395,14 @@ class ArticlePresenter extends BasePresenter
 
   /** 
    * Funkcia vymaze subor ak exzistuje
-   * Ak zmaze alebo neexistuje(nie je co mazat) tak vráti 1 inak 0
-   * @param string $subor Nazov suboru aj srelativnou cestou */
-  public function vymazSubor(string $subor): int
+   * Ak zmaze alebo neexistuje(nie je co mazat) tak vráti true inak false
+   * OPRAVA 2026-11-23: is_file() aj unlink() s rovnakou cestou (predtým relatívne vs. wwwDir), návrat bool
+   * @param string|null $subor Nazov suboru s relativnou cestou od www */
+  public function vymazSubor(?string $subor): bool
   {
-    return (is_file($subor)) ? unlink($this->wwwDir . "/" . $subor) : -1;
+    if ($subor === null || $subor === '') return true;
+    $f = $this->wwwDir . "/" . $subor;
+    return is_file($f) ? unlink($f) : true;
   }
 
   /** 
@@ -397,11 +412,12 @@ class ArticlePresenter extends BasePresenter
     if ($id == 1) {
       $this->flashRedirect("Homepage:", '!!! Nesmieš zmazať položku menu s ID=1 !!!', 'danger');
     }
+    // OPRAVA 2026-11-23: kontrola $p pred použitím, správna cesta k avataru (predtým 'www/files/menu/' + wwwDir -> www/www/...)
     $p = $this->hlavne_menu->find($id);
-    if ($p->avatar !== NULL) {
-      $this->vymazSubor('www/files/menu/' . $p->avatar);
+    if ($p !== null && $p->avatar !== NULL) {
+      $this->vymazSubor($this->dir_to_menu . $p->avatar);
     }
-    if ($p !== FALSE) {
+    if ($p !== null) {
       $n = $p->id_nadradenej !== NULL ? $p->id_nadradenej : -1 * $p->id_hlavne_menu_cast;
       $out = ($this->hlavne_menu_lang->findBy(["id_hlavne_menu" => $id])->delete() > 0) && ($this->hlavne_menu->zmaz($id) == 1) ? $n : 0;
     } else {
@@ -439,7 +455,7 @@ class ArticlePresenter extends BasePresenter
     } else {
       $out_p = TRUE;
     }
-    $out_k = ($komponenty !== FALSE && ($pocita = count($komponenty))) ? ($komponenty->delete() == $pocita ? TRUE : FALSE) : TRUE;
+    $out_k = (($pocita = count($komponenty))) /* OPRAVA 2026-11-23: findBy() nikdy nevracia FALSE */ ? ($komponenty->delete() == $pocita ? TRUE : FALSE) : TRUE;
     $out_h = $this->_delHlMenu($id);
     return $out and $out_p and $out_k and $out_h;
   }

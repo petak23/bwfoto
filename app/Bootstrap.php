@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App;
 
-use Nette\Configurator;
+use Nette\Bootstrap\Configurator; // OPRAVA 2026-11-23: Nette\Configurator je deprecated
 
 
 class Bootstrap

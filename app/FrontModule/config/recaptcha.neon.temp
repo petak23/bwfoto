@@ -1,0 +1,10 @@
+#
+# OPRAVA 2026-11-23: šablóna konfigurácie reCaptcha.
+# Skopírujte ako recaptcha.neon a doplňte vlastné kľúče. Súbor recaptcha.neon je v .gitignore.
+#
+extensions:
+  recaptcha: Contributte\ReCaptcha\DI\ReCaptchaExtension
+
+recaptcha:
+  secretKey: VLOZTE_SECRET_KEY
+  siteKey: VLOZTE_SITE_KEY

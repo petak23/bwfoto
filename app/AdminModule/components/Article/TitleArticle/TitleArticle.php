@@ -105,13 +105,15 @@ class TitleArticleControl extends Nette\Application\UI\Control
     $this->template->vlastnik = $params['admin_links']['vlastnik'];
     $this->template->admin_links = $params['admin_links'];
     $this->template->komentare_enabled = $this->komentare;
-    $this->template->nadradeny = $this->clanok->hlavne_menu->id_nadradenej !== NULL ? $this->hlavne_menu_nadradeny->hlavne_menu : NULL;
+    // OPRAVA 2026-11-23: null-safe, ak nadradený preklad neexistuje
+    $this->template->nadradeny = $this->clanok->hlavne_menu->id_nadradenej !== NULL ? $this->hlavne_menu_nadradeny?->hlavne_menu : NULL;
     $this->template->aktualny_projekt_enabled = $this->aktualny_projekt_enabled;
     $this->template->zobraz_anotaciu = $this->zobraz_anotaciu;
     $this->template->categori = $this->categori;
     $this->template->komponentyCount = $this["komponenty"]->getKomponentyCount();
     $this->template->addFilter('border_x', function ($text) {
-      $pom = $text != null & strlen($text) > 2 ? explode("|", $text) : ['#000000', '0'];
+      // OPRAVA 2026-11-23: '&&' namiesto bitového '&', strlen(null) -> (string)
+      $pom = $text != null && strlen((string)$text) > 2 ? explode("|", $text) : ['#000000', '0'];
       $xs = 'style="border: ' . $pom[1] . 'px solid ' . (strlen($pom[0]) > 2 ? $pom[0] : 'inherit') . '"';
       return $xs;
     });
@@ -121,9 +123,11 @@ class TitleArticleControl extends Nette\Application\UI\Control
   /** 
    * Signal pre povolenie/zakazanie komentarov
    * @param int $volba Nastavenie  */
+  // OPRAVA 2026-11-23: signál len z rovnakého pôvodu (CSRF), kontrola oprávnenia (vlastník/admin), chýbajúci kľúč 'komentare'
+  #[\Nette\Application\Attributes\Requires(sameOrigin: true)]
   public function handleKomentare(int $volba)
   {
-    if ($this->presenter->udaje_webu["komentare"] && $volba >= 0 && $volba <= 1) {
+    if ($this->canEdit() && ($this->presenter->udaje_webu["komentare"] ?? false) && $volba >= 0 && $volba <= 1) {
       $this->clanok->hlavne_menu->update(['komentar' => $volba]);
     }
     if (!$this->presenter->isAjax()) {
@@ -136,9 +140,11 @@ class TitleArticleControl extends Nette\Application\UI\Control
   /** 
    * Signal pre nastavenie/zrusenie aktualneho projektu 
    * @param int $volba Nastavenie  */
+  // OPRAVA 2026-11-23: signál len z rovnakého pôvodu (CSRF), kontrola oprávnenia (vlastník/admin)
+  #[\Nette\Application\Attributes\Requires(sameOrigin: true)]
   public function handleAktualnyProjekt(int $volba)
   {
-    if ($this->presenter->nastavenie["aktualny_projekt_enabled"] && $volba >= 0 && $volba <= 1) {
+    if ($this->canEdit() && $this->aktualny_projekt_enabled && $volba >= 0 && $volba <= 1) {
       $this->clanok->hlavne_menu->update(['aktualny_projekt' => $volba]);
     }
     if (!$this->presenter->isAjax()) {
@@ -149,8 +155,16 @@ class TitleArticleControl extends Nette\Application\UI\Control
   }
 
   /** Signal pre nastavenie priameho clanku */
+  // OPRAVA 2026-11-23: signál len z rovnakého pôvodu (CSRF), kontrola oprávnenia a existencie nadradeného článku
+  #[\Nette\Application\Attributes\Requires(sameOrigin: true)]
   public function handlePriamyClanok()
   {
+    $nadr = $this->hlavne_menu_nadradeny?->hlavne_menu;
+    $user = $this->presenter->getUser();
+    if ($nadr === null || !($user->isInRole('admin') || $nadr->id_user_main == $user->getId())) {
+      $this->presenter->flashRedirect('this', 'Na túto zmenu nemáte oprávnenie!', 'danger');
+      return;
+    }
     $this->hlavne_menu_nadradeny->hlavne_menu->update([
       'redirect_id' => ($this->hlavne_menu_nadradeny->hlavne_menu->redirect_id && $this->clanok->id_hlavne_menu == $this->hlavne_menu_nadradeny->hlavne_menu->redirect_id) ? NULL : $this->clanok->id_hlavne_menu
     ]);
@@ -159,6 +173,13 @@ class TitleArticleControl extends Nette\Application\UI\Control
     } else {
       $this->redrawControl('');
     }
+  }
+
+  /** OPRAVA 2026-11-23: môže prihlásený užívateľ meniť nastavenia článku? (admin alebo vlastník) */
+  private function canEdit(): bool
+  {
+    $user = $this->presenter->getUser();
+    return $user->isLoggedIn() && ($user->isInRole('admin') || $this->clanok->hlavne_menu->id_user_main == $user->getId());
   }
 
   protected function _formMessage(Form $form): Form

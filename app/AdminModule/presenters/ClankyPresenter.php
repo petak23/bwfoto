@@ -37,9 +37,10 @@ class ClankyPresenter extends ArticlePresenter
   /** @var array */
   private $clanky;
 
-  public function __construct(string $dir_to_menu, string $dir_to_images, array $komponenty, array $clanky)
+  // OPRAVA 2026-11-23: odovzdáva sa aj $wwwDir (ArticlePresenter ho potrebuje na mazanie súborov; predtým bol "")
+  public function __construct(string $dir_to_menu, string $dir_to_images, array $komponenty, array $clanky, string $wwwDir = "")
 	{
-    parent::__construct($dir_to_menu, $dir_to_images);
+    parent::__construct($dir_to_menu, $dir_to_images, $wwwDir);
 		$this->komponenty = $komponenty;
     $this->clanky = $clanky;
 	}
@@ -97,10 +98,11 @@ class ClankyPresenter extends ArticlePresenter
     foreach ($this->jaz as $j) {
       $pom = $this->hlavne_menu_lang->findOneBy(["id_lang" => $j->id, "id_hlavne_menu" => $id]);
       $la = $j->skratka . "_";
+      // OPRAVA 2026-11-23: ak preklad pre jazyk chýba, $pom je null -> prázdne hodnoty namiesto fatal error
       $vychodzie = array_merge($vychodzie, [ //Nastav vychodzie hodnoty
-        $la . 'id'        => $pom->id, //hlavne_menu_lang -> id
-        $la . 'text'      => $pom->text,
-        $la . 'anotacia'  => $pom->anotacia,
+        $la . 'id'        => $pom?->id ?? 0, //hlavne_menu_lang -> id
+        $la . 'text'      => $pom?->text,
+        $la . 'anotacia'  => $pom?->anotacia,
       ]);
     }
     $this["clankyEditForm"]->setDefaults($vychodzie);

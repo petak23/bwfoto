@@ -22,7 +22,6 @@ const getSlider = () => {
 	if (store.main_menu_active !== undefined) {
 		MainService.getSlider()
 			.then(response => {
-				//console.log(response.data)
 				items.value = response.data
 				if (items.value !== null) { 
 					let show = findIn()
